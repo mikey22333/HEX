@@ -421,14 +421,20 @@ def cmd_retest(args: argparse.Namespace) -> int:
 
 def cmd_pentest(args: argparse.Namespace) -> int:
     """Point HEX at real targets and produce a report you can defend."""
-    if not args.target and not args.policy:
-        print("need --target (repeatable) and/or --policy", file=sys.stderr)
+    if not args.target and not args.policy and not args.fact:
+        print(
+            "need --target (repeatable), --fact, and/or --policy",
+            file=sys.stderr,
+        )
         return 2
     if args.policy:
         policy = Policy.from_file(args.policy)
     else:
+        # scope covers the targets named *and* any target-shaped values in the
+        # facts handed over: the operator should not have to say it twice
+        named = list(args.target or ()) + _targets_from_facts(args.fact or ())
         policy = policy_for_targets(
-            args.target,
+            named,
             accounts=args.account or (),
             allow_invalid_tls=not args.verify_tls,
         )
@@ -494,6 +500,32 @@ def cmd_pentest(args: argparse.Namespace) -> int:
         file=sys.stderr,
     )
     return 0 if result.status in {"achieved", "blocked", "budget_exhausted", "explored"} else 1
+
+
+def _targets_from_facts(texts: Sequence[str]) -> list[str]:
+    """Pull host/url/port-shaped arguments out of ``domain:predicate(k=v, …)``."""
+    out: list[str] = []
+    for text in texts:
+        body = str(text).strip()
+        if "(" not in body or not body.endswith(")"):
+            continue
+        inner = body[body.index("(") + 1 : -1]
+        values: dict[str, str] = {}
+        for part in inner.split(","):
+            key, _, value = part.partition("=")
+            values[key.strip()] = value.strip()
+        host = values.get("host", "")
+        port = values.get("port", "")
+        url = values.get("url", "")
+        if url:
+            out.append(url)
+        elif host and port:
+            out.append(f"{host}:{port}")
+        elif host:
+            out.append(host)
+        elif values.get("account"):
+            out.append(values["account"])
+    return out
 
 
 def _facts_from_targets(registry, targets: Sequence[str]) -> list:
