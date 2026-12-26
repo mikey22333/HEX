@@ -47,6 +47,13 @@ NETWORK_FACT_TYPES: tuple[FactType, ...] = (
     ),
     FactType(
         "network",
+        "banner",
+        (ArgSpec("host", "host"), ArgSpec("port", "port"), ArgSpec("text", "text")),
+        doc="Whatever a service says before it is spoken to (protocol-agnostic greeting)",
+        severity="info",
+    ),
+    FactType(
+        "network",
         "session",
         (ArgSpec("host", "host"), ArgSpec("port", "port"), ArgSpec("principal", "principal")),
         doc="An authenticated session on the network service",
@@ -72,6 +79,19 @@ NETWORK_ACTIONS: tuple[Action, ...] = (
         risk=Risk.LOW,
         cost=1.0,
         tags=("recon",),
+    ),
+    Action(
+        id="network.banner",
+        domain="network",
+        pack=PACK_ID,
+        summary="Connect and read the greeting, without assuming a protocol",
+        preconditions=(FactPattern("network", "target", ("$host", "$port")),),
+        effects=(FactPattern("network", "banner", ("$host", "$port", "$text")),),
+        params=(ArgSpec("host", "host"), ArgSpec("port", "port")),
+        verifier="network.banner.proven",
+        risk=Risk.LOW,
+        cost=1.0,
+        tags=("recon", "generic"),
     ),
     Action(
         id="network.token_login",
@@ -126,6 +146,8 @@ class NetworkAdapter:
     def execute(self, action_id: str, bindings: Mapping[str, str]) -> ActionResult:
         if action_id == "network.probe":
             return self._probe(bindings)
+        if action_id == "network.banner":
+            return self._banner(bindings)
         if action_id == "network.token_login":
             return self._login(bindings)
         if action_id == "network.read_config":
@@ -217,6 +239,45 @@ class NetworkAdapter:
             read_until=b"END\n",
         )
 
+    def _banner(self, bindings: Mapping[str, str]) -> ActionResult:
+        """Passive banner grab: send nothing, keep whatever arrives.
+
+        Unlike ``network.probe`` there is no protocol assumption and no sentinel
+        to wait for, so this works against real services (SSH, SMTP, Redis, a
+        bare HTTP server) instead of only the lab's line protocol.
+        """
+        raw = self.tcp.exchange(
+            bindings["host"],
+            int(bindings["port"]),
+            b"",
+            agent_action=f"{PACK_ID}.banner",
+        )
+        text = raw.text.strip()
+        first_line = text.splitlines()[0][:200] if text else ""
+        request = {"kind": "tcp", "host": bindings["host"], "port": int(bindings["port"]), "payload": ""}
+        response = normalise_tcp(
+            sent="", received=raw.text, host=bindings["host"], port=int(bindings["port"])
+        )
+        return ActionResult(
+            kind="tcp_session",
+            request=request,
+            response=response,
+            replay={
+                "kind": "tcp",
+                "targets": [
+                    {"kind": "host", "value": bindings["host"]},
+                    {"kind": "port", "value": bindings["port"]},
+                ],
+                "host": bindings["host"],
+                "port": int(bindings["port"]),
+                "payload": "",
+                "read_until": None,
+                "min_occurrences": 1,
+            },
+            outputs={"text": first_line},
+            detail=f"{len(text)} byte(s) of greeting",
+        )
+
     def _login(self, bindings: Mapping[str, str]) -> ActionResult:
         host, port = bindings["host"], bindings["port"]
         secret = bindings["secret"]
@@ -277,6 +338,30 @@ def _config_json(evidence) -> dict:
 
 
 def _register_network_verifiers(registry: VerifierRegistry) -> None:
+    @registry.register("network.banner.proven", version="1", kinds=["tcp_session"])
+    def _banner(evidence, ctx: ReplayContext) -> Verification:
+        """A service that greets on connect, still greets on replay."""
+        args = observed_args(evidence, "network:banner") or ["", "", ""]
+        received = str(evidence.response.get("received_excerpt", ""))
+        checks = [
+            replay_check(ctx),
+            Check("greeting_received", bool(received.strip()), "the service greeted us"),
+            Check(
+                "greeting_matches_fact",
+                bool(args[2]) and args[2] in received,
+                f"greeting {args[2]!r} appears on the wire",
+            ),
+        ]
+        return decide(
+            checks,
+            verifier_id="network.banner.proven",
+            verifier_version="1",
+            evidence=evidence,
+            success=f"{args[0]}:{args[1]} greets with {args[2]!r}",
+            refuted="the service did not greet on connect",
+            replayed=ctx.replay_match,
+        )
+
     @registry.register("network.service.proven", version="1", kinds=["tcp_session"])
     def _service(evidence, ctx: ReplayContext) -> Verification:
         """The service identified itself on replay."""

@@ -144,3 +144,22 @@ Being honest about the trade:
 2. keep `local-first` as the default mode and let the budget stay small;
 3. do not add a `plan()` method. If a model ever needs to choose steps, the
    correct change is a new *pack*, not a new capability on the port.
+
+
+## v0.3: parallelism replaces goal-guessing
+
+The frontier makes the model even less necessary, and this is measured, not
+argued:
+
+* `hex pentest` (any `--workers`) runs `explore()`, whose goal is chosen by
+  `local_proposals()` — a deterministic severity ranking over the catalog — and
+  whose coverage comes from breadth-first grounding. `result.llm["model_calls"]`
+  is **0** on every run in `tests/test_parallel.py` and
+  `tests/test_real_targets.py`.
+* The parallelism is in the workers, not in the reasoning: N workers claim
+  intents, and the "what should I try next" question is answered by the fact store
+  (what is provable now), not by a prompt.
+* What the model is still for: turning an ambiguous free-text brief into typed
+  facts and a ranked shortlist of goals (`--brief`, `--llm-mode model`), which the
+  benchmark prices at 2 calls per pass — the same budget as v0.2, now amortised
+  over a much larger number of executed intents.

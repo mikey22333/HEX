@@ -29,6 +29,40 @@ evidence. A model may suggest what to look for; it cannot decide what is true.
                             only PROVEN adds a fact to the world state
 ```
 
+## What is new in v0.3 — parallel workers, real targets, a report you can defend
+
+ARTEX's autonomy comes from running several sub-agents at once. HEX does the same
+thing without giving up proof-first rules, and points it at targets that are not
+the lab:
+
+```bash
+hex pentest --target https://app.example.test/ --target 10.0.0.5:2222 \
+            --workers 8 --out report.md --retest
+```
+
+* **Parallel frontier** (`hex/kernel/pool.py`) — a wave of fully-grounded intents
+  is claimed by N workers; proven facts unlock the next wave. Only the evidence
+  chain and the fact store are serialised, so the workers spend their time in
+  sockets, not mutexes. Scope and budget are checked **per intent**, so a worker
+  cannot widen what the run is allowed to touch.
+* **Determinism is still a dial, not a victim.** `workers=1` runs the sequential
+  planner exactly as before (same plans, same evidence order — the benchmark
+  baseline). Any worker count produces the same *attempted* intents in the same
+  order; only completion order varies, and each evidence object records its own
+  index and predecessor, so the chain proves what happened when.
+* **Real-target capabilities** — `web.security_headers`, `web.cookie_flags`,
+  `web.tls_inspect`, `web.tls_weak`, `network.banner` check properties a real
+  server can have or lack, and are proven from the capture. Scope is derived from
+  the `--target` values (`policy_for_targets`, default-deny elsewhere), and the
+  scanner's TLS posture is explicit (`allow_invalid_tls`, off by default,
+  `--verify-tls` to require validation).
+* **The report** (`hex/report.py`) — proven findings with verifier + evidence ids,
+  refuted and inconclusive attempts, coverage (discovered vs tested), denials, a
+  retest table, the evidence chain, and the exact commands to reproduce it.
+  Credentials are masked unless `--reveal`.
+* **Still no model in the loop**: a full exploration costs **0 model calls**
+  (goal choice is a deterministic severity ranking over the catalog).
+
 ## What is new in v0.2 — ARTEX-shaped structure, proof-first rules
 
 ARTEX's best idea is architectural: a global **asset graph** next to a per-task
@@ -62,6 +96,8 @@ matter for a proof-first design:
 | **Typed, hashed, replayable evidence + verifier registry** | Every execution becomes a canonical, sha256-hashed object with a replay specification, chained to its predecessor. A code-owned verifier decides *proven / refuted / inconclusive*. | `hex/kernel/evidence.py`, `hex/kernel/verifiers.py` |
 | **Default-deny policy engine** | Scope (hosts, CIDRs, URL prefixes, ports, cloud accounts), approval gates for risky actions, kernel-enforced budgets, hash-chained audit trail. | `hex/kernel/policy.py`, `hex/kernel/audit.py` |
 | **Capability-pack SDK** | A domain is a manifest, an adapter and verifiers — no kernel change. The loader refuses packs that break the contract. | `hex/packs/`, `hex/packs/base.py` |
+| **Parallel frontier** | `ground_intents()` turns proven facts into a wave of grounded intents; N workers claim them, only the evidence chain and fact store are locked. Coverage for a pentest, with the same verifier gate per intent. | `hex/kernel/pool.py`, `Agent._drive_frontier` |
+| **Report** | Proven findings with verifier + evidence ids, refutations, coverage, denials, retest, reproduction commands, masked credentials. Generated from run data only. | `hex/report.py` |
 
 The invariant everything else serves:
 
@@ -75,11 +111,12 @@ The invariant everything else serves:
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest -q                       # 153 tests, ~6 s, no Docker, no network
+pytest -q                       # 182 tests, no Docker, no network
 hex catalog                     # packs, typed actions, verifiers, facts
 hex bench --repeats 2 --out reports/benchmark.md   # the evaluation, end to end
 hex run --scenario chain-cross-domain              # web → identity → network → cloud
 hex run --brief "Assess {web_url} … account {account}." --llm-mode local-first
+hex pentest --target https://app.example.test/ --workers 8 --out report.md
 hex graph --run-id RUN --dot                       # asset graph + lineage, as Graphviz
 hex retest --run-id RUN                            # replay and re-decide every claim
 hex serve --port 8000                              # dashboard + JSON API
@@ -143,7 +180,8 @@ hex/
 docs/            ARCHITECTURE, PACK_SDK, EVALUATION, THREAT_MODEL, RELATED_WORK
 docker/          Dockerfile + compose (lab services, dashboard, optional LocalStack)
 policies/        example policy documents (lab scope, strict deny, approval-required)
-tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
+tests/           182 tests: kernel, packs, policy, store, API, bench, CLI,
+                 parallel frontier, and a real (non-lab) HTTP/TLS target
 ```
 
 ## Design decisions worth knowing
@@ -174,16 +212,21 @@ tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
 
 ## Limitations (honest list)
 
-* Lab scale: three services, eleven actions, ten verifiers. The chain is multi-hop and
-  cross-domain, but the estate is small.
+* Lab scale: three services, sixteen actions, fifteen verifiers. The chain is
+  multi-hop and cross-domain, but the estate is small.
 * The cloud pack speaks a mock with HMAC signatures, not full SigV4. A LocalStack
   profile is provided for demonstrations that need the real API shape; boto3 signing
   is not implemented yet.
 * Refutation memory is per `(action, target)` instance and is intentionally blunt; a
   refutation of one instance does not retire the schema for other targets.
-* No multi-agent concurrency, no distributed evidence store, no web UI for editing
-  policy. No shell/real-tool actions either: ARTEX's nmap/curl/Impacket reach is
-  not reproduced, so HEX stays a *kernel* rather than an operator's toolkit.
+* Concurrency is threads in one process, not agents on separate hosts, and the
+  evidence store is a single SQLite file: there is no distributed fan-out and no
+  CRDT-style merge. Worker count is a dial on one run, not a fleet.
+* No shell/real-tool actions: HEX speaks HTTP and TCP itself rather than shelling
+  out to nmap, Impacket or a MITM proxy, so its reach is what the packs implement.
+  The five real-target checks (headers, cookies, TLS ×2, banner) plus the HTTP/TCP
+  primitives are the honest current surface; `Adapter.execute` is where a tool
+  wrapper would plug in.
 * The LLM port is a deterministic stub. Per the project plan the kernel is model-free,
   so this is a wiring task, not a redesign: `OpenAICompatibleLLM` marks every place a
   real client would attach.
@@ -196,6 +239,7 @@ tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
 * [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) — what HEX trusts, and what it refuses to
 * [`docs/LLM_ECONOMY.md`](docs/LLM_ECONOMY.md) — how the model is used less, and how that is measured
 * [`docs/RELATED_WORK.md`](docs/RELATED_WORK.md) — ARTEX, PentAGI, Hexstrike and friends: what they do better, what HEX answers
+* [`docs/PENTESTING.md`](docs/PENTESTING.md) — pointing HEX at real targets: scope, TLS posture, reading the report
 
 MIT licensed. The lab is vulnerable by design; use it only where you are allowed to.
 

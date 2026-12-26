@@ -176,6 +176,37 @@ Reading the table:
   modes, and they prove the same seven facts — the model contributes nothing to
   the *result*, only to the *cost*.
 
+## Parallel workers (v0.3)
+
+The benchmark above is the **sequential** baseline and stays the reference: same
+scenarios, same expected verdicts, `workers=1`. Parallelism is measured separately
+because it changes throughput, not the gate.
+
+| property | how it is checked | result |
+| --- | --- | --- |
+| `workers=1` reproducibility | same lab, two runs, compare `(action, verdict)` sequence, findings and world state | identical |
+| coverage monotonicity | `proven(workers=8) ⊇ proven(workers=1)` on the same estate | 9 ⊇ 9 on the modern lab |
+| chain integrity under concurrency | dense evidence `seq`, `predecessor` linkage, `audit.verify()` | intact at 8 workers |
+| no double-claiming | `intent.claim` subjects are unique | unique |
+| scope under concurrency | derived policy that omits the TCP service | service intents denied, nothing proven from them |
+| model economy | `result.llm["model_calls"]` on a full exploration | **0** |
+| throughput | intents / wall second on the modern lab | 180–270 (hardware dependent) |
+
+Run them yourself:
+
+```bash
+pytest tests/test_parallel.py -q          # 22 tests, ~2 s
+pytest tests/test_real_targets.py -q      # non-lab HTTP + self-signed TLS targets
+```
+
+`tests/test_real_targets.py` is the one that matters for "does it work outside the
+lab": it starts a stock `http.server` (no HEX code, no `/login`, no flags), a
+TLS-wrapped one with an OpenSSL self-signed certificate, and asserts that the
+findings are exactly the ones a human can re-derive from the capture — missing
+security headers, a cookie without `Secure`/`HttpOnly`/`SameSite`, a self-signed
+certificate — and that no login/admin claims are invented on a server that has no
+login.
+
 ## Retest
 
 `hex retest --run-id R` replays every evidence object and re-asks its verifier.

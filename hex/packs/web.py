@@ -17,13 +17,14 @@ from __future__ import annotations
 import json
 import re
 import threading
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from ..kernel.actions import Action, Risk
 from ..kernel.errors import ExecutionError
-from ..kernel.evidence import normalise_http
+from ..kernel.evidence import normalise_http, normalise_tls
 from ..kernel.facts import ArgSpec, FactPattern, FactType
+from ..kernel.transport import tls_weaknesses
 from ..kernel.verifiers import (
     Check,
     ReplayContext,
@@ -74,6 +75,27 @@ WEB_FACT_TYPES: tuple[FactType, ...] = (
     ),
     FactType(
         "web",
+        "tls_certificate",
+        (ArgSpec("url", "url"), ArgSpec("subject", "text"), ArgSpec("not_after", "text")),
+        doc="The certificate a TLS endpoint presents",
+        severity="info",
+    ),
+    FactType(
+        "web",
+        "tls_weak",
+        (ArgSpec("url", "url"), ArgSpec("reason", "text")),
+        doc="A TLS endpoint whose certificate or protocol is weak",
+        severity="medium",
+    ),
+    FactType(
+        "web",
+        "insecure_cookie",
+        (ArgSpec("url", "url"), ArgSpec("name", "text"), ArgSpec("missing", "text")),
+        doc="A cookie issued without Secure/HttpOnly/SameSite",
+        severity="medium",
+    ),
+    FactType(
+        "web",
         "missing_headers",
         (ArgSpec("url", "url"), ArgSpec("names", "text")),
         doc="Response omits recommended security headers (comma separated, sorted)",
@@ -117,6 +139,30 @@ def missing_security_headers(headers: Mapping[str, str], url: str) -> list[str]:
         for name in RECOMMENDED_HEADERS
         if name not in present and (name != "strict-transport-security" or https)
     )
+
+
+#: attributes a session cookie must carry, in the order a report should list them
+COOKIE_ATTRIBUTES = ("secure", "httponly", "samesite")
+
+
+def worst_cookie(set_cookie_headers: Sequence[str]) -> tuple[str, list[str]]:
+    """The cookie with the most missing attributes (deterministic on ties).
+
+    Returns ``(name, missing)``.  A page that sets no cookie yields ``("", [])``,
+    and the action then cannot ground a fact - "no cookie to audit" is not a
+    finding, it is the absence of one.
+    """
+    best = ("", [])
+    for header in set_cookie_headers:
+        parts = [p.strip() for p in str(header).split(";")]
+        if not parts or "=" not in parts[0]:
+            continue
+        name = parts[0].split("=", 1)[0].strip()
+        lowered = {p.split("=", 1)[0].strip().lower() for p in parts[1:]}
+        missing = [attr for attr in COOKIE_ATTRIBUTES if attr not in lowered]
+        if len(missing) > len(best[1]):
+            best = (name, missing)
+    return best
 
 
 WEB_ACTIONS: tuple[Action, ...] = (
@@ -191,6 +237,45 @@ WEB_ACTIONS: tuple[Action, ...] = (
         tags=("recon", "hardening"),
     ),
     Action(
+        id="web.cookie_flags",
+        domain="web",
+        pack=PACK_ID,
+        summary="Fetch the landing page and audit the cookie attributes it sets",
+        preconditions=(FactPattern("web", "target", ("$url",)),),
+        effects=(FactPattern("web", "insecure_cookie", ("$url", "$name", "$missing")),),
+        params=(ArgSpec("url", "url"),),
+        verifier="web.cookies.proven",
+        risk=Risk.LOW,
+        cost=1.0,
+        tags=("hardening", "session"),
+    ),
+    Action(
+        id="web.tls_inspect",
+        domain="web",
+        pack=PACK_ID,
+        summary="Read the certificate an https target presents (never trusted, only reported)",
+        preconditions=(FactPattern("web", "target", ("$url",)),),
+        effects=(FactPattern("web", "tls_certificate", ("$url", "$subject", "$not_after")),),
+        params=(ArgSpec("url", "url"),),
+        verifier="web.tls.proven",
+        risk=Risk.LOW,
+        cost=1.0,
+        tags=("recon", "tls"),
+    ),
+    Action(
+        id="web.tls_weak",
+        domain="web",
+        pack=PACK_ID,
+        summary="Report an expired, self-signed or legacy-protocol TLS endpoint",
+        preconditions=(FactPattern("web", "target", ("$url",)),),
+        effects=(FactPattern("web", "tls_weak", ("$url", "$reason")),),
+        params=(ArgSpec("url", "url"),),
+        verifier="web.tls.weak.proven",
+        risk=Risk.LOW,
+        cost=1.0,
+        tags=("hardening", "tls"),
+    ),
+    Action(
         id="web.admin_flag",
         domain="web",
         pack=PACK_ID,
@@ -244,9 +329,16 @@ class WebAdapter:
             return self._security_headers(bindings)
         if action_id == "web.admin_flag":
             return self._admin_flag(bindings)
+        if action_id == "web.cookie_flags":
+            return self._cookie_flags(bindings)
+        if action_id in {"web.tls_inspect", "web.tls_weak"}:
+            return self._tls(action_id, bindings)
         raise ValueError(f"web pack cannot execute {action_id}")
 
     def replay(self, spec: Mapping[str, Any]) -> Mapping[str, Any]:
+        if spec.get("kind") == "tls":
+            info = self._handshake(str(spec["url"]))
+            return {"request": {"kind": "tls", "url": str(spec["url"])}, "response": info}
         if spec.get("kind") != "http":
             raise ValueError(f"web pack cannot replay kind {spec.get('kind')!r}")
         request, response, _ = self._exchange(
@@ -412,6 +504,56 @@ class WebAdapter:
             resp=resp,
         )
 
+    def _handshake(self, url: str) -> dict:
+        """One TLS inspection, normalised into a stable, hashable record."""
+        if self.ctx.tls is None:  # pragma: no cover - always wired by Runtime
+            raise ExecutionError("no TLS transport is configured on this runtime")
+        if not str(url).lower().startswith("https://"):
+            raise ExecutionError(f"tls inspection needs an https target, got {url!r}")
+        return normalise_tls(self.ctx.tls.inspect(url, agent_action="web.tls"))
+
+    def _cookie_flags(self, bindings: Mapping[str, str]) -> ActionResult:
+        url = bindings["url"]
+        request, response, resp = self._exchange("GET", url, action="cookies")
+        raw = [v for k, v in resp.headers.multi_items() if k.lower() == "set-cookie"]
+        name, missing = worst_cookie(raw)
+        return self._result(
+            request,
+            response,
+            method="GET",
+            url=url,
+            body=None,
+            headers={},
+            outputs={"name": name, "missing": ",".join(missing)},
+            resp=resp,
+            detail=f"{len(raw)} cookie(s) seen",
+        )
+
+    def _tls(self, action_id: str, bindings: Mapping[str, str]) -> ActionResult:
+        url = bindings["url"]
+        info = self._handshake(url)
+        reasons = tls_weaknesses(info)
+        outputs: dict[str, str] = {}
+        if action_id == "web.tls_inspect":
+            subject = str(info.get("subject", ""))
+            if not subject:  # unreadable certificate: nothing provable here
+                raise ExecutionError("the TLS endpoint presented no decodable certificate")
+            outputs = {"subject": subject, "not_after": str(info.get("not_after", ""))}
+        else:
+            if not reasons:
+                raise ExecutionError(
+                    "the TLS endpoint is not weak (certificate valid, modern protocol)"
+                )
+            outputs = {"reason": reasons[0]}
+        return ActionResult(
+            kind="tls_handshake",
+            request={"kind": "tls", "url": url},
+            response=info,
+            replay={"kind": "tls", "targets": [{"kind": "url", "value": url}], "url": url},
+            outputs=outputs,
+            detail=", ".join(reasons) if reasons else "no weaknesses detected",
+        )
+
     def _admin_flag(self, bindings: Mapping[str, str]) -> ActionResult:
         url = bindings["url"]
         base = self._base(url)
@@ -448,6 +590,101 @@ def _json_body(evidence) -> dict:
 
 
 def _register_web_verifiers(registry: VerifierRegistry) -> None:
+    @registry.register("web.cookies.proven", version="1", kinds=["http_exchange"])
+    def _cookies(evidence, ctx: ReplayContext) -> Verification:
+        """A cookie-attribute claim, re-derived from the captured header.
+
+        The fact names the cookie and what it lacks; the verifier recomputes that
+        from the capture rather than trusting the adapter, so a pack bug cannot
+        invent a finding.
+        """
+        args = observed_args(evidence, "web:insecure_cookie") or ["", "", ""]
+        captured = str(evidence.response.get("headers", {}).get("set-cookie", ""))
+        name, missing = worst_cookie([captured])
+        claimed = args[2] if len(args) > 2 else ""
+        checks = [
+            replay_check(ctx),
+            Check("cookie_seen", bool(captured), "the response set a cookie"),
+            Check(
+                "name_matches_capture",
+                bool(args[1]) and args[1] == name,
+                f"cookie {args[1]!r} is the one in the capture ({name!r})",
+            ),
+            Check(
+                "missing_matches_capture",
+                (",".join(missing) or "none") == claimed,
+                f"attributes missing in the capture: {missing}",
+            ),
+            Check("not_nothing_missing", bool(missing), "the cookie really lacks hardening"),
+        ]
+        return decide(
+            checks,
+            verifier_id="web.cookies.proven",
+            verifier_version="1",
+            evidence=evidence,
+            success=f"cookie {name or '?'} is issued without {', '.join(missing)}",
+            refuted="the captured cookie carries the attributes it was claimed to lack",
+            replayed=ctx.replay_match,
+        )
+
+    @registry.register("web.tls.proven", version="1", kinds=["tls_handshake"])
+    def _tls_cert(evidence, ctx: ReplayContext) -> Verification:
+        """The endpoint presents the certificate the fact names."""
+        args = observed_args(evidence, "web:tls_certificate") or ["", "", ""]
+        captured = evidence.response
+        checks = [
+            replay_check(ctx),
+            Check("handshake_ok", bool(captured.get("protocol")), "a TLS session completed"),
+            Check(
+                "subject_matches_capture",
+                bool(args[1]) and args[1] == str(captured.get("subject", "")),
+                f"subject {args[1]!r} is what the endpoint presented",
+            ),
+            Check(
+                "not_after_matches_capture",
+                bool(args[2]) and args[2] == str(captured.get("not_after", "")),
+                f"expiry {args[2]!r} is what the certificate says",
+            ),
+        ]
+        return decide(
+            checks,
+            verifier_id="web.tls.proven",
+            verifier_version="1",
+            evidence=evidence,
+            success=f"certificate for {args[1]} expires {args[2]}",
+            refuted="the presented certificate does not match the claim",
+            replayed=ctx.replay_match,
+        )
+
+    @registry.register("web.tls.weak.proven", version="1", kinds=["tls_handshake"])
+    def _tls_weak(evidence, ctx: ReplayContext) -> Verification:
+        """The weakness is a property of the endpoint, not of the moment."""
+        args = observed_args(evidence, "web:tls_weak") or ["", ""]
+        claimed = args[1] if len(args) > 1 else ""
+        observed = tls_weaknesses(evidence.response)
+        checks = [
+            replay_check(ctx),
+            Check(
+                "weakness_in_capture",
+                bool(observed),
+                f"weaknesses observed now: {list(observed) or 'none'}",
+            ),
+            Check(
+                "claim_matches_capture",
+                claimed in observed,
+                f"claimed weakness {claimed!r} is in the capture",
+            ),
+        ]
+        return decide(
+            checks,
+            verifier_id="web.tls.weak.proven",
+            verifier_version="1",
+            evidence=evidence,
+            success=f"TLS endpoint is weak: {claimed}",
+            refuted="the endpoint's TLS configuration does not show that weakness",
+            replayed=ctx.replay_match,
+        )
+
     @registry.register("web.recon.proven", version="1", kinds=["http_exchange"])
     def _recon(evidence, ctx: ReplayContext) -> Verification:
         """A page that identifies itself, reproduced on replay."""

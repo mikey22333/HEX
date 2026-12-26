@@ -97,6 +97,10 @@ class PackContext:
     def tcp(self) -> Any:
         return self.transports.tcp
 
+    @property
+    def tls(self) -> Any:
+        return getattr(self.transports, "tls", None)
+
 
 # --------------------------------------------------------------------------- #
 # manifests

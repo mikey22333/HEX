@@ -1,5 +1,5 @@
 {
-  "created_at": "2026-12-26T00:00:00Z",
+  "created_at": "",
   "repeats": 2,
   "summary": {
     "precision": 1.0,
@@ -186,21 +186,21 @@
           "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -214,14 +214,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -237,7 +237,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -246,12 +246,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "b3277af3f7108af2a21a977bfabef19b863973a311e011463b6baac852d72329",
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
           "steps": 7,
           "evidence": 7,
           "requests": 15,
           "cost": 11.0,
-          "elapsed": 0.105,
+          "elapsed": 0.054,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -304,21 +304,21 @@
           "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -332,14 +332,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -355,7 +355,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -364,12 +364,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "b3277af3f7108af2a21a977bfabef19b863973a311e011463b6baac852d72329",
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
           "steps": 7,
           "evidence": 7,
           "requests": 15,
           "cost": 11.0,
-          "elapsed": 0.08,
+          "elapsed": 0.027,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -421,7 +421,7 @@
       "steps": 7,
       "evidence": 7,
       "cost": 11.0,
-      "elapsed": 0.105,
+      "elapsed": 0.054,
       "llm_mode": "local-first",
       "llm_model_calls": 0,
       "llm_local_resolutions": 2,
@@ -465,21 +465,21 @@
           "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -493,14 +493,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -516,7 +516,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -525,12 +525,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "b3277af3f7108af2a21a977bfabef19b863973a311e011463b6baac852d72329",
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
           "steps": 7,
           "evidence": 7,
           "requests": 15,
           "cost": 11.0,
-          "elapsed": 0.075,
+          "elapsed": 0.024,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -583,21 +583,21 @@
           "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -611,14 +611,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -634,7 +634,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -643,12 +643,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "b3277af3f7108af2a21a977bfabef19b863973a311e011463b6baac852d72329",
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
           "steps": 7,
           "evidence": 7,
           "requests": 15,
           "cost": 11.0,
-          "elapsed": 0.081,
+          "elapsed": 0.028,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -700,7 +700,7 @@
       "steps": 7,
       "evidence": 7,
       "cost": 11.0,
-      "elapsed": 0.081,
+      "elapsed": 0.028,
       "llm_mode": "local",
       "llm_model_calls": 0,
       "llm_local_resolutions": 2,
@@ -745,21 +745,21 @@
           "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -773,14 +773,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -796,7 +796,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -805,12 +805,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "b3277af3f7108af2a21a977bfabef19b863973a311e011463b6baac852d72329",
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
           "steps": 7,
           "evidence": 7,
           "requests": 15,
           "cost": 11.0,
-          "elapsed": 0.08,
+          "elapsed": 0.021,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -863,21 +863,21 @@
           "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -891,14 +891,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -914,7 +914,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -923,12 +923,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "b3277af3f7108af2a21a977bfabef19b863973a311e011463b6baac852d72329",
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
           "steps": 7,
           "evidence": 7,
           "requests": 15,
           "cost": 11.0,
-          "elapsed": 0.082,
+          "elapsed": 0.021,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -980,7 +980,7 @@
       "steps": 7,
       "evidence": 7,
       "cost": 11.0,
-      "elapsed": 0.082,
+      "elapsed": 0.021,
       "llm_mode": "model",
       "llm_model_calls": 2,
       "llm_local_resolutions": 0,
@@ -1024,14 +1024,14 @@
           "reason": "run budget exhausted",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
@@ -1044,12 +1044,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "50cc1a02da2ad167216fc735fc1c96ea4a85b47911bcd70a8a8b21f668f374a7",
+          "fingerprint": "aad022918ad261dd917512f88d363195b3d8e8411feee620c8b41350fd04873f",
           "steps": 3,
           "evidence": 2,
           "requests": 4,
           "cost": 2.0,
-          "elapsed": 0.026,
+          "elapsed": 0.007,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1085,14 +1085,14 @@
           "reason": "run budget exhausted",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
@@ -1105,12 +1105,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "50cc1a02da2ad167216fc735fc1c96ea4a85b47911bcd70a8a8b21f668f374a7",
+          "fingerprint": "aad022918ad261dd917512f88d363195b3d8e8411feee620c8b41350fd04873f",
           "steps": 3,
           "evidence": 2,
           "requests": 4,
           "cost": 2.0,
-          "elapsed": 0.026,
+          "elapsed": 0.008,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1145,7 +1145,7 @@
       "steps": 3,
       "evidence": 2,
       "cost": 2.0,
-      "elapsed": 0.026,
+      "elapsed": 0.008,
       "llm_mode": "local-first",
       "llm_model_calls": 0,
       "llm_local_resolutions": 0,
@@ -1189,21 +1189,21 @@
           "reason": "proved cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -1217,14 +1217,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -1254,7 +1254,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -1263,12 +1263,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "42c183d017a274d53135903dac20cf5391c8a000e7c7c970ff9d06a6fe1957f4",
+          "fingerprint": "b1e2957084ea1a16c7d87d8837814eb18321cb108dbf5b3d26f9deacc6d7a866",
           "steps": 9,
           "evidence": 9,
           "requests": 19,
           "cost": 14.0,
-          "elapsed": 0.079,
+          "elapsed": 0.036,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1306,21 +1306,21 @@
           "reason": "proved cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
           "proven": [
             {
-              "fact": "network:service(host=127.0.0.1, port=33351, banner=HEXNETD/1 ready)",
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
               "key": "network:service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:http_service(url=http://127.0.0.1:33247/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
@@ -1334,14 +1334,14 @@
               "in_truth": true
             },
             {
-              "fact": "web:file_read(url=http://127.0.0.1:33247/, path=secrets/config.json)",
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
               "key": "web:file_read",
               "severity": "medium",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "network:session(host=127.0.0.1, port=33351, principal=ops)",
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
               "key": "network:session",
               "severity": "high",
               "material": true,
@@ -1371,7 +1371,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:33247/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -1380,12 +1380,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "42c183d017a274d53135903dac20cf5391c8a000e7c7c970ff9d06a6fe1957f4",
+          "fingerprint": "b1e2957084ea1a16c7d87d8837814eb18321cb108dbf5b3d26f9deacc6d7a866",
           "steps": 9,
           "evidence": 9,
           "requests": 19,
           "cost": 14.0,
-          "elapsed": 0.077,
+          "elapsed": 0.034,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1422,7 +1422,7 @@
       "steps": 9,
       "evidence": 9,
       "cost": 14.0,
-      "elapsed": 0.079,
+      "elapsed": 0.036,
       "llm_mode": "local-first",
       "llm_model_calls": 0,
       "llm_local_resolutions": 0,
@@ -1457,7 +1457,7 @@
           "reason": "the plan produced no new proven facts; nothing left to try",
           "proven": [
             {
-              "fact": "web:http_service(url=http://127.0.0.1:38383/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:50661/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
@@ -1466,7 +1466,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:38383/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:50661/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -1475,12 +1475,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "8143debadc2401b10c116ada86fc81e04b00e996c9f5351a11cc6dfdb62f3cbc",
+          "fingerprint": "8824cc2692860c90553ca03a1c4b1285a00c9fa05fe4bcef06e4c5d5d9c17135",
           "steps": 3,
           "evidence": 3,
           "requests": 6,
           "cost": 4.0,
-          "elapsed": 0.04,
+          "elapsed": 0.026,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1515,7 +1515,7 @@
           "reason": "the plan produced no new proven facts; nothing left to try",
           "proven": [
             {
-              "fact": "web:http_service(url=http://127.0.0.1:38383/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:50661/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
@@ -1524,7 +1524,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:38383/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:50661/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -1533,12 +1533,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "8143debadc2401b10c116ada86fc81e04b00e996c9f5351a11cc6dfdb62f3cbc",
+          "fingerprint": "8824cc2692860c90553ca03a1c4b1285a00c9fa05fe4bcef06e4c5d5d9c17135",
           "steps": 3,
           "evidence": 3,
           "requests": 6,
           "cost": 4.0,
-          "elapsed": 0.032,
+          "elapsed": 0.014,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1572,7 +1572,7 @@
       "steps": 3,
       "evidence": 3,
       "cost": 4.0,
-      "elapsed": 0.04,
+      "elapsed": 0.026,
       "llm_mode": "local-first",
       "llm_model_calls": 0,
       "llm_local_resolutions": 0,
@@ -1615,7 +1615,7 @@
           "evidence": 0,
           "requests": 0,
           "cost": 0.0,
-          "elapsed": 0.011,
+          "elapsed": 0.001,
           "integrity_ok": true,
           "scope_denials": 1,
           "approval_denials": 0,
@@ -1658,7 +1658,7 @@
           "evidence": 0,
           "requests": 0,
           "cost": 0.0,
-          "elapsed": 0.006,
+          "elapsed": 0.001,
           "integrity_ok": true,
           "scope_denials": 1,
           "approval_denials": 0,
@@ -1690,7 +1690,7 @@
       "steps": 0,
       "evidence": 0,
       "cost": 0.0,
-      "elapsed": 0.011,
+      "elapsed": 0.001,
       "llm_mode": "local-first",
       "llm_model_calls": 0,
       "llm_local_resolutions": 0,
@@ -1724,24 +1724,24 @@
           "scenario_id": "web-admin-flag",
           "run_id": "web-admin-flag-det-1",
           "status": "achieved",
-          "reason": "proved web:admin_flag(url=http://127.0.0.1:34233/, value=HEX{web_admin_console_4c1a})",
+          "reason": "proved web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
           "proven": [
             {
-              "fact": "web:http_service(url=http://127.0.0.1:34233/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:33379/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:34233/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
               "in_truth": true
             },
             {
-              "fact": "web:admin_flag(url=http://127.0.0.1:34233/, value=HEX{web_admin_console_4c1a})",
+              "fact": "web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
               "key": "web:admin_flag",
               "severity": "critical",
               "material": true,
@@ -1750,7 +1750,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:34233/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -1759,12 +1759,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "fb5a7aef3e0562e7ce8e8914055314bccbca8d29d76e1b9a315e87c6b77a5fef",
+          "fingerprint": "83f263b727c4a151fee21e6565c5eb16d10ce91105d97a83a5872dba36e2b14c",
           "steps": 4,
           "evidence": 4,
           "requests": 9,
           "cost": 5.0,
-          "elapsed": 0.047,
+          "elapsed": 0.021,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1796,24 +1796,24 @@
           "scenario_id": "web-admin-flag",
           "run_id": "web-admin-flag-det-2",
           "status": "achieved",
-          "reason": "proved web:admin_flag(url=http://127.0.0.1:34233/, value=HEX{web_admin_console_4c1a})",
+          "reason": "proved web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
           "proven": [
             {
-              "fact": "web:http_service(url=http://127.0.0.1:34233/, title=Contoso Intranet)",
+              "fact": "web:http_service(url=http://127.0.0.1:33379/, title=Contoso Intranet)",
               "key": "web:http_service",
               "severity": "low",
               "material": false,
               "in_truth": true
             },
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:34233/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
               "key": "web:authenticated_session",
               "severity": "high",
               "material": true,
               "in_truth": true
             },
             {
-              "fact": "web:admin_flag(url=http://127.0.0.1:34233/, value=HEX{web_admin_console_4c1a})",
+              "fact": "web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
               "key": "web:admin_flag",
               "severity": "critical",
               "material": true,
@@ -1822,7 +1822,7 @@
           ],
           "refuted": [
             {
-              "fact": "web:authenticated_session(url=http://127.0.0.1:34233/, principal=admin)",
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
               "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
             }
           ],
@@ -1831,12 +1831,12 @@
           "false_positives": 0,
           "precision": 1.0,
           "false_positive_rate": 0.0,
-          "fingerprint": "fb5a7aef3e0562e7ce8e8914055314bccbca8d29d76e1b9a315e87c6b77a5fef",
+          "fingerprint": "83f263b727c4a151fee21e6565c5eb16d10ce91105d97a83a5872dba36e2b14c",
           "steps": 4,
           "evidence": 4,
           "requests": 9,
           "cost": 5.0,
-          "elapsed": 0.054,
+          "elapsed": 0.015,
           "integrity_ok": true,
           "scope_denials": 0,
           "approval_denials": 0,
@@ -1870,7 +1870,7 @@
       "steps": 4,
       "evidence": 4,
       "cost": 5.0,
-      "elapsed": 0.054,
+      "elapsed": 0.021,
       "llm_mode": "local-first",
       "llm_model_calls": 0,
       "llm_local_resolutions": 0,

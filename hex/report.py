@@ -144,6 +144,11 @@ def pentest_report(
         default_effect = scope_doc.get("default_effect")
         if default_effect:
             lines.append(f"* **default effect**: {default_effect}")
+        if scope_doc.get("allow_invalid_tls"):
+            lines.append(
+                "* **TLS verification**: disabled for this scan — certificates that do "
+                "not validate were audited rather than refused, and are reported below"
+            )
     else:  # pragma: no cover - defensive
         lines.append("* (scope not recorded)")
     _POLICY_RULES = ("scope.", "policy.", "approval.", "budget.", "target.")

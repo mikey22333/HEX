@@ -324,3 +324,80 @@ A retest costs no model calls, no planning and no new scope; it is the replay
 machinery that already had to exist for `require_replay`. Outcomes are stored in
 the `retests` table, printed by `hex retest` and rendered by `POST
 /runs/{id}/retest`.
+
+## 13. Parallel frontier (the ARTEX-shaped worker pool)
+
+`hex/kernel/pool.py`, `Agent.explore`, `Agent._drive_frontier`
+
+The sequential loop is a *planner*: it picks one goal, plans a path to it, and
+stops when the goal is proven or refuted. A pentest needs the other shape — cover
+the estate, prove what is provable, and say what was not touched. HEX does both,
+and the second one is parallel:
+
+```
+wave N:  proven facts ──▶ ground_intents() ──▶ [Intent, Intent, Intent …]
+                                                    │  ThreadPoolExecutor(workers)
+                                                    ▼
+         verifier-gated execution per intent ──▶ PROVEN facts ──▶ wave N+1
+```
+
+* **Intents, not plans.** An `Intent` is one fully-grounded `(action, bindings)`
+  instance whose preconditions already hold (`ground_intents`). The frontier is
+  recomputed after every wave from the facts that wave proved, so the pool is
+  breadth-first and self-extending: proving a session unlocks traversal, which
+  unlocks a token, which unlocks a network login.
+* **What is shared.** Only two things: the evidence chain (sequence number +
+  predecessor hash) and the fact store. Both are mutated under one `RLock`
+  (`_capture_evidence`, fact publication, `AuditLog.record`). Adapter I/O and
+  verification run *outside* the lock, which is the whole point: eight workers
+  spend their time in `socket`/`httpx`, not queued behind a mutex.
+* **What is not shared.** Scope and budget decisions are per intent
+  (`check_step` + `consume`) inside each worker, so "worker 3 claimed it" never
+  widens what may be touched. A denial is recorded against that intent and the
+  wave continues.
+* **Determinism.** `workers=1` keeps the sequential planner (identical plans,
+  identical evidence order — the benchmark baseline). The frontier with any
+  worker count is deterministic in *what it attempts* (intents are sorted by
+  `(cost, action_id, bindings)`, deduped by key, `avoid`-filtered) and
+  non-deterministic only in *completion order*, which the evidence chain records
+  honestly because each object states its own index and predecessor.
+* **The model is absent.** `explore()` picks its goal from `local_proposals`
+  (deterministic severity ranking over the fact/action catalog). A full
+  exploration costs **0 model calls**; the pool makes the model *less* necessary
+  because coverage comes from breadth, not from clever goal choice.
+* **Stats are part of the result.** `RunResult.workers` carries waves, claimed,
+  proven, refuted, denied, throughput, per-worker busy time and the frontier size
+  per wave. That is what `hex pentest` reports and what the dashboard's
+  "Parallel frontier" card renders.
+
+`web.security_headers`, `web.cookie_flags`, `web.tls_inspect`, `web.tls_weak` and
+`network.banner` exist because the frontier needs things to find on estates that
+are not the lab: they check properties any real server can have (or lack) and
+prove them from the capture, not from a flag the lab planted.
+
+## 14. Real targets, and what that changes
+
+`hex pentest`, `hex/kernel/policy.py::policy_for_targets`, `hex/report.py`
+
+`hex run` drives the disposable lab; `hex pentest` drives whatever you name:
+
+```bash
+hex pentest --target https://app.example.test/ --target 10.0.0.5:2222 \
+            --workers 8 --out report.md --retest
+```
+
+Three things make this more than a rename:
+
+1. **Scope is derived from the command line, not from a template.**
+   `policy_for_targets()` turns the exact `--target` values into hosts, URL
+   prefixes, ports and accounts, default-deny everywhere else, and stores that
+   document with the run. There is no wildcard to widen later.
+2. **Scanner TLS semantics are explicit.** A certificate that does not validate
+   is a *finding*, so `policy.allow_invalid_tls` (default **off**) lets the scan
+   continue and `web.tls_weak` report it; `--verify-tls` turns it back off. The
+   report states which mode produced it.
+3. **The output is a document you can defend.** `hex/report.py` renders proven
+   findings (with verifier id and evidence id), refuted and inconclusive
+   attempts, coverage (discovered vs tested assets), the denials, the retest
+   table, the evidence chain and the commands to reproduce all of it. Credentials
+   are masked unless `--reveal` is passed, because a report gets emailed.

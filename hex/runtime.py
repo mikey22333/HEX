@@ -13,7 +13,7 @@ from typing import Any, Sequence
 from .kernel.clock import Clock, FrozenClock, SystemClock
 from .kernel.engine import Agent
 from .kernel.policy import ApprovalGate, Policy, PolicyEngine, gate_for_policy
-from .kernel.transport import HttpClient, TcpClient, Transports
+from .kernel.transport import HttpClient, TcpClient, TlsClient, Transports
 from .llm import LLMBudget, LLMController, LLMPort, StubLLM
 from .packs import CapabilityPack, PackContext, PackRegistry, build_registries, builtin_packs
 
@@ -42,8 +42,15 @@ class Runtime:
         facts, verifiers, library = build_registries()
         policy_engine = PolicyEngine(policy, gate=gate_for(policy), clock=clock.monotonic)
         transports = Transports(
-            http=HttpClient(policy=policy_engine, timeout=self.timeout),
+            http=HttpClient(
+                policy=policy_engine,
+                timeout=self.timeout,
+                # scanner semantics when the policy says so: an invalid
+                # certificate is a finding, and the TLS pack reports it
+                verify=not policy.allow_invalid_tls,
+            ),
             tcp=TcpClient(policy=policy_engine, timeout=self.timeout),
+            tls=TlsClient(policy=policy_engine, timeout=self.timeout),
         )
         registry = PackRegistry(facts, verifiers, library)
         ctx = PackContext(transports=transports, policy=policy_engine, settings={})

@@ -129,6 +129,11 @@ class Policy(BaseModel):
     require_replay: bool = True
     allow_private_targets: bool = True
     deny_public_internet: bool = False
+    #: Scanner semantics: an endpoint whose certificate does not validate is a
+    #: finding, not a reason to refuse to look at it.  Off by default, because
+    #: silently ignoring certificate errors is how a client gets MITM'd; a run
+    #: that turns it on says so in its policy document.
+    allow_invalid_tls: bool = False
 
     # -- loading ----------------------------------------------------------- #
 
@@ -187,6 +192,7 @@ def policy_for_targets(
     accounts: Sequence[str] = (),
     name: str = "derived-from-targets",
     budgets: "Budgets | None" = None,
+    allow_invalid_tls: bool = True,
 ) -> "Policy":
     """A default-deny policy whose scope is exactly the targets given.
 
@@ -227,6 +233,7 @@ def policy_for_targets(
             ports=sorted(ports),
             cloud_accounts=sorted({a for a in accounts if a}),
         ),
+        allow_invalid_tls=allow_invalid_tls,
         budgets=budgets
         or Budgets(
             max_steps=60,

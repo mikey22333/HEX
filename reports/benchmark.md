@@ -1,6 +1,6 @@
 # HEX benchmark report
 
-Generated: 2026-12-26T00:00:00Z · repeats per scenario: 2
+Generated:  · repeats per scenario: 2
 
 ## Headline metrics
 

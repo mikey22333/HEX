@@ -33,6 +33,7 @@ __all__ = [
     "digest",
     "normalise_http",
     "normalise_tcp",
+    "normalise_tls",
     "verify_chain",
     "redact",
 ]
@@ -108,6 +109,28 @@ def normalise_tcp(*, sent: str, received: str, host: str, port: int) -> dict:
         "received_digest": digest(received),
         "received_len": len(received),
         "received_excerpt": _excerpt(received),
+    }
+
+
+def normalise_tls(info: Mapping[str, Any]) -> dict:
+    """Normalise a TLS handshake into a hashable, replay-comparable record.
+
+    Only fields that are a property of the endpoint (not of the moment we looked)
+    are kept, so replaying the handshake later produces the same record and a
+    certificate that changed shows up as a replay mismatch rather than as a
+    silently different hash.
+    """
+    return {
+        "host": str(info.get("host", "")),
+        "port": int(info.get("port", 0) or 0),
+        "protocol": str(info.get("protocol", "")),
+        "cipher": str(info.get("cipher", "")),
+        "subject": str(info.get("subject", "")),
+        "issuer": str(info.get("issuer", "")),
+        "not_after": str(info.get("not_after", "")),
+        "not_before": str(info.get("not_before", "")),
+        "self_signed": bool(info.get("self_signed", False)),
+        "sha256": str(info.get("sha256", "")),
     }
 
 

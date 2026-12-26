@@ -427,7 +427,18 @@ def cmd_pentest(args: argparse.Namespace) -> int:
     if args.policy:
         policy = Policy.from_file(args.policy)
     else:
-        policy = policy_for_targets(args.target, accounts=args.account or ())
+        policy = policy_for_targets(
+            args.target,
+            accounts=args.account or (),
+            allow_invalid_tls=not args.verify_tls,
+        )
+    if policy.allow_invalid_tls and not args.verify_tls:
+        print(
+            "note: TLS certificate verification is disabled for this scan "
+            "(an invalid certificate is a finding, not a refusal); "
+            "pass --verify-tls to require valid certificates",
+            file=sys.stderr,
+        )
     store = Store(args.db) if args.db else None
     runtime = Runtime(policy=policy, store=store, llm_mode=args.llm_mode)
     agent = runtime.agent(policy=policy, run_id=args.run_id, deterministic=args.deterministic)
@@ -455,7 +466,11 @@ def cmd_pentest(args: argparse.Namespace) -> int:
 
     report = pentest_report(
         result,
-        scope=policy.scope.model_dump(mode="json"),
+        scope={
+            **policy.scope.model_dump(mode="json"),
+            "default_effect": policy.default_effect,
+            "allow_invalid_tls": policy.allow_invalid_tls,
+        },
         retests=retests,
         workers=max(1, int(args.workers)),
         reveal=bool(args.reveal),
@@ -594,6 +609,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", help="write the markdown report here")
     p.add_argument("--retest", action="store_true", help="retest every claim right away")
     p.add_argument("--reveal", action="store_true", help="do not mask credentials in the report")
+    p.add_argument("--verify-tls", action="store_true",
+                   help="refuse to talk to endpoints whose certificate does not validate")
     p.add_argument("--run-id", help="run id to record (default: generated)")
     p.add_argument("--deterministic", action="store_true", help="frozen clock + deterministic nonces")
     p.add_argument("--llm-mode", choices=["local", "local-first", "model"], default="local-first")

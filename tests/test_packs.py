@@ -268,10 +268,15 @@ def test_catalog_reports_every_packs_surface():
     registry.load(NetworkPack(), make_ctx())
     registry.load(WebPack(), make_ctx())
     catalog = registry.catalog()
-    assert len(catalog["actions"]) == 12
+    assert len(catalog["actions"]) == 16
     assert {v["id"] for v in catalog["verifiers"]} >= {
         "web.session.proven",
+        "web.tls.proven",
+        "web.tls.weak.proven",
+        "web.cookies.proven",
         "network.config.proven",
+        "network.banner.proven",
         "cloud.object.proven",
     }
+    assert any(f.startswith("web:insecure_cookie") for f in catalog["facts"])
     assert any(f.startswith("web:http_service") for f in catalog["facts"])

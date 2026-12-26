@@ -349,7 +349,16 @@ class Agent:
 
     # -- public API -------------------------------------------------------- #
 
-    def run(self, objective: Objective, *, workers: int = 1) -> RunResult:
+    def run(
+        self, objective: Objective, *, workers: int = 1, frontier: bool = False
+    ) -> RunResult:
+        """Drive an objective to a verdict.
+
+        ``workers=1`` uses the sequential planner (deterministic plans, the
+        benchmark's baseline).  ``workers>1`` or ``frontier=True`` uses the
+        breadth-first intent pool, where worker count only changes concurrency,
+        never what is attempted.
+        """
         if workers < 1:
             raise ValueError("workers must be at least 1")
         started = self.clock.iso()
@@ -371,7 +380,7 @@ class Agent:
                 started_at=started,
             )
 
-        if workers > 1:
+        if frontier or workers > 1:
             status, reason = self._drive_frontier(objective, max(1, int(workers)))
         else:
             status, reason = self._drive(objective)
@@ -442,7 +451,10 @@ class Agent:
         objective = Objective(
             goal=chosen, initial=tuple(facts), name=name, brief=""
         )
-        result = self.run(objective, workers=workers)
+        # exploration is always the frontier: the objective is only a ranking
+        # hint for "most severe thing to chase", while coverage comes from the
+        # pool.  Worker count controls concurrency alone.
+        result = self.run(objective, workers=workers, frontier=True)
         if result.status == "blocked" and result.findings:
             # ``blocked`` means "the frontier closed without proving the goal",
             # which for an exploration run is the normal, successful ending: the
