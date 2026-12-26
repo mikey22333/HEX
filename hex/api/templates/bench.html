@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}HEX · benchmark{% endblock %}
+{% block content %}
+<h1>Benchmark</h1>
+<p class="lede">
+  Five scenarios against the disposable lab, each repeated so reproducibility is measurable.
+  Precision counts material (high/critical) findings against exact ground truth, so a "proven"
+  claim that is not true costs precision immediately.
+</p>
+
+<form method="post" action="/bench" class="inline">
+  <label>Repeats <input type="number" name="repeats" value="2" min="1" max="5"></label>
+  <button type="submit">Run benchmark</button>
+</form>
+
+{% if bench %}
+{% set s = bench.summary %}
+<section class="grid-4">
+  <div class="metric"><strong>{{ "%.3f"|format(s.precision) }}</strong><small>verified-finding precision</small></div>
+  <div class="metric"><strong>{{ "%.3f"|format(s.false_positive_rate) }}</strong><small>false-positive rate</small></div>
+  <div class="metric"><strong>{{ "%.3f"|format(s.completion) }}</strong><small>completion</small></div>
+  <div class="metric"><strong>{{ "%.3f"|format(s.reproducibility) }}</strong><small>reproducibility</small></div>
+</section>
+
+<section class="card">
+  <h2>Scenarios</h2>
+  <table>
+    <thead>
+      <tr><th>scenario</th><th>expected</th><th>actual</th><th>proven</th><th>refuted</th>
+      <th>TP</th><th>FP</th><th>steps</th><th>evidence</th><th>cost</th><th>reproducible</th></tr>
+    </thead>
+    <tbody>
+    {% for sc in bench.scenarios %}
+    {% set run = sc.runs[0] %}
+      <tr>
+        <td>{{ sc.scenario.name }}<br><span class="mono tiny muted">{{ sc.scenario.id }}</span></td>
+        <td class="small">{{ sc.expect_status }}</td>
+        <td><span class="pill {{ run.status }}">{{ run.status }}</span></td>
+        <td>{{ run.proven|length }}</td>
+        <td>{{ run.refuted|length }}</td>
+        <td>{{ run.true_positives }}</td>
+        <td>{{ run.false_positives }}</td>
+        <td>{{ run.steps }}</td>
+        <td>{{ run.evidence }}</td>
+        <td>{{ "%.2f"|format(run.cost) }}</td>
+        <td>{{ "%.2f"|format(sc.reproducibility) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">
+    scope enforcement: {{ s.scope_enforcement.policy_denials }} denied action(s),
+    {{ s.scope_enforcement.objectives_refused }} objective(s) refused ·
+    chain integrity: {{ "ok" if s.integrity_ok else "FAILED" }}
+  </p>
+</section>
+
+<section class="card">
+  <h2>Per-scenario detail</h2>
+  {% for sc in bench.scenarios %}
+  <details>
+    <summary><strong>{{ sc.scenario.id }}</strong> — {{ sc.scenario.description }}</summary>
+    {% for run in sc.runs %}
+    <div class="run-block">
+      <p class="mono small">
+        <a href="/runs/{{ run.run_id }}">{{ run.run_id }}</a> ·
+        <span class="pill {{ run.status }}">{{ run.status }}</span> ·
+        fingerprint <code>{{ run.fingerprint[:16] }}</code> ·
+        {{ run.steps }} steps · {{ run.elapsed }}s
+      </p>
+      {% if run.proven %}
+      <p class="small"><strong>proven</strong></p>
+      <ul class="tight">
+        {% for f in run.proven %}
+        <li class="mono small">{{ f.fact|redact }}
+          <span class="sev {{ f.severity }}">{{ f.severity }}</span>
+          {% if f.in_truth %}<span class="check ok">truth</span>{% else %}<span class="check bad">not in truth</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if run.refuted %}
+      <p class="small"><strong>refuted</strong></p>
+      <ul class="tight">
+        {% for f in run.refuted %}<li class="mono small">{{ f.fact|redact }} — {{ f.reason }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </details>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <h2>History</h2>
+  <table>
+    <thead><tr><th>generated</th><th>precision</th><th>FPR</th><th>completion</th><th>reproducibility</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr>
+        <td class="mono small">{{ h.created_at }}</td>
+        <td>{{ "%.3f"|format(h.summary.precision) }}</td>
+        <td>{{ "%.3f"|format(h.summary.false_positive_rate) }}</td>
+        <td>{{ "%.3f"|format(h.summary.completion) }}</td>
+        <td>{{ "%.3f"|format(h.summary.reproducibility) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% else %}
+<p class="muted">No benchmark recorded yet.</p>
+{% endif %}
+{% endblock %}

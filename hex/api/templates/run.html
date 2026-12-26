@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block title %}HEX · {{ run.run_id }}{% endblock %}
+{% block content %}
+{% set result = run.result %}
+<section class="run-head">
+  <div>
+    <p class="eyebrow"><a href="/">runs</a> / {{ run.run_id }}</p>
+    <h1>{{ run.objective.name or run.objective.goal }}</h1>
+    <p class="mono muted">{{ run.objective.goal|redact }}</p>
+  </div>
+  <div class="run-meta">
+    <span class="pill {{ run.status }}">{{ run.status }}</span>
+    <span class="muted small">{{ run.started_at }} → {{ run.finished_at or "…" }}</span>
+    <span class="muted small">fingerprint <code>{{ (run.fingerprint or "")[:16] }}</code></span>
+  </div>
+</section>
+
+<p class="reason">{{ result.reason }}</p>
+
+<section class="card">
+  <h2>Retest</h2>
+  <p class="muted small">
+    Replays every recorded interaction through the policy engine and asks the verifier again.
+    No model, no planning, no new scope: <em>still reproducible</em>, <em>fixed</em>,
+    <em>still refuted</em> or <em>cannot confirm</em>.
+  </p>
+  <button class="button ghost" hx-post="/runs/{{ run.run_id }}/retest" hx-target="#retest-pane" hx-swap="innerHTML">
+    Retest this run
+  </button>
+  <div id="retest-pane"></div>
+</section>
+
+<section class="grid-4">
+  <div class="metric"><strong>{{ result.counts.proven }}</strong><small>proven facts</small></div>
+  <div class="metric"><strong>{{ result.counts.refuted }}</strong><small>refuted claims</small></div>
+  <div class="metric"><strong>{{ result.counts.inconclusive }}</strong><small>inconclusive</small></div>
+  <div class="metric"><strong>{{ result.counts.steps }}</strong><small>steps executed</small></div>
+</section>
+
+{% if result.workers and result.workers.workers %}
+<section class="card">
+  <h2>Parallel frontier</h2>
+  <p class="muted small">
+    {{ result.workers.claimed }} intent(s) claimed by {{ result.workers.workers }} worker(s) in
+    {{ result.workers.waves }} wave(s) of breadth-first grounding. Facts proven in a wave unlock the
+    next one; the evidence sequence and the audit chain are appended under a lock, so concurrency
+    cannot reorder what was proven, only what finished first.
+  </p>
+  <table class="plan">
+    <thead><tr><th>waves</th><th>intents</th><th>proven</th><th>refuted</th><th>denied</th><th>throughput</th></tr></thead>
+    <tbody><tr>
+      <td class="mono">{{ result.workers.waves }}</td>
+      <td class="mono">{{ result.workers.claimed }}</td>
+      <td class="mono">{{ result.workers.proven }}</td>
+      <td class="mono">{{ result.workers.refuted }}</td>
+      <td class="mono">{{ result.workers.denied }}</td>
+      <td class="mono">{{ result.workers.throughput }} /s</td>
+    </tr></tbody>
+  </table>
+  <p class="muted small mono">frontier sizes: {{ result.workers.frontier_sizes|join(", ") }}</p>
+</section>
+{% endif %}
+
+<div id="integrity">
+  {% include "partials/integrity.html" %}
+</div>
+<button hx-post="/runs/{{ run.run_id }}/verify" hx-target="#integrity" hx-swap="innerHTML" class="button ghost">
+  Re-verify evidence + audit chains
+</button>
+
+<section class="card">
+  <h2>Plan</h2>
+  {% set plan = result.plan %}
+  {% if plan and plan.steps %}
+  <p class="muted small">
+    Symbolic plan over {{ plan.domains|join(" → ") }} · cost {{ plan.cost }} · {{ plan.steps|length }} step(s).
+    Each step lists the nodes that discharge its preconditions.
+  </p>
+  <table class="plan">
+    <thead><tr><th>#</th><th>action</th><th>domain</th><th>risk</th><th>bindings</th><th>effects</th><th>depends on</th></tr></thead>
+    <tbody>
+    {% for step in plan.steps %}
+      <tr>
+        <td class="mono">{{ step.index }}</td>
+        <td><code>{{ step.action_id }}</code><br><span class="muted small">{{ step.summary }}</span></td>
+        <td><span class="domain {{ step.domain }}">{{ step.domain }}</span></td>
+        <td class="risk {{ step.risk }}">{{ step.risk }}</td>
+        <td class="mono small">
+          {% for k, v in step.bindings.items() %}{{ k }}={{ v|redact }}<br>{% endfor %}
+        </td>
+        <td class="mono small">{% for e in step.effects %}{{ e|redact }}<br>{% endfor %}</td>
+        <td class="mono small">{{ step.deps|join(", ") or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <details>
+    <summary class="muted small">Graphviz source</summary>
+    <pre class="code">{{ dot }}</pre>
+  </details>
+  {% else %}
+  <p class="muted">No plan was produced.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Findings</h2>
+  {% if run.findings %}
+  <table>
+    <thead><tr><th>verdict</th><th>fact</th><th>severity</th><th>verifier</th><th>checks</th><th>evidence</th></tr></thead>
+    <tbody>
+    {% for f in run.findings %}
+      <tr>
+        <td><span class="pill {{ f.verdict }}">{{ f.verdict }}</span></td>
+        <td class="mono small">{{ f.fact|redact }}<br><span class="muted">{{ f.reason }}</span></td>
+        <td class="sev {{ f.severity }}">{{ f.severity }}</td>
+        <td class="mono small">{{ f.verifier_id }}@{{ f.verifier_version }}</td>
+        <td class="small">
+          {% for c in f.checks %}
+            <span class="check {{ 'ok' if c.passed else 'bad' }}" title="{{ c.detail }}">{{ c.name }}</span>
+          {% endfor %}
+        </td>
+        <td>
+          <button class="link" hx-get="/runs/{{ run.run_id }}/evidence/{{ f.evidence_id }}"
+                  hx-target="#evidence-pane" hx-swap="innerHTML">{{ f.evidence_id }}</button>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No findings recorded.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Evidence</h2>
+  <p class="muted small">
+    Every execution is captured as a typed, hashed interaction. Click a row to inspect it; the chain
+    hash links each object to its predecessor.
+  </p>
+  <div class="split">
+    <div>
+      <table>
+        <thead><tr><th>seq</th><th>action</th><th>kind</th><th>hash</th></tr></thead>
+        <tbody>
+        {% for e in run.evidence %}
+          <tr>
+            <td class="mono">{{ e.seq }}</td>
+            <td class="mono small">{{ e.action_id }}</td>
+            <td class="small">{{ e.kind }}</td>
+            <td class="mono tiny">{{ e.hash[:12] }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="evidence-pane" class="pane">
+      <p class="muted small">Select a finding's evidence id, or a row above.</p>
+    </div>
+  </div>
+</section>
+
+
+{% if graph %}
+<section class="card">
+  <h2>Lineage · assets &amp; exploration</h2>
+  <p class="muted small">
+    Two graphs, both derived by the program: <strong>assets</strong> come from the typed
+    arguments of proven facts, <strong>exploration</strong> records what each intent yielded and
+    which claim it proves. Anchors (dotted) tie a fact to the asset it touched.
+    <a href="/api/runs/{{ run.run_id }}/graph">json</a> ·
+    <a href="/runs/{{ run.run_id }}/graph.dot">graphviz</a>
+  </p>
+  <div class="grid-4">
+    <div class="metric"><strong>{{ graph.assets.counts.ip + graph.assets.counts.root_domain + graph.assets.counts.subdomain }}</strong><small>hosts</small></div>
+    <div class="metric"><strong>{{ graph.assets.counts.service }}</strong><small>services</small></div>
+    <div class="metric"><strong>{{ graph.assets.counts.endpoint + graph.assets.counts.app }}</strong><small>endpoints / apps</small></div>
+    <div class="metric"><strong>{{ graph.coverage_summary.tested }} / {{ graph.coverage_summary.assets }}</strong><small>assets tested</small></div>
+  </div>
+  <div class="split">
+    <div>
+      <h3>Exploration</h3>
+      <table class="kv">
+        {% for kind, count in graph.exploration.counts.items() %}
+        <tr><th>{{ kind }}</th><td>{{ count }}</td></tr>
+        {% endfor %}
+      </table>
+      <table class="plan">
+        <thead><tr><th>intent</th><th>status</th><th>assets touched</th></tr></thead>
+        <tbody>
+        {% for node in graph.exploration.nodes if node.kind == "intent" %}
+          <tr>
+            <td class="mono small">{{ node.label }}</td>
+            <td><span class="pill {{ node.status }}">{{ node.status }}</span></td>
+            <td class="mono tiny">{{ node.assets|map("replace", ":", "/")|join(", ") or "—" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3>Assets</h3>
+      <table class="kv">
+        {% for asset in graph.assets.assets %}
+        <tr>
+          <th class="mono tiny">{{ asset.kind }}</th>
+          <td class="mono small">{{ asset.value }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Steps</h2>
+    <table>
+      <thead><tr><th>#</th><th>action</th><th>status</th><th>verdict</th><th>note</th></tr></thead>
+      <tbody>
+      {% for s in run.steps %}
+        <tr>
+          <td class="mono">{{ s.index }}</td>
+          <td class="mono small">{{ s.action_id }}</td>
+          <td><span class="pill {{ s.status }}">{{ s.status }}</span></td>
+          <td class="small">{{ s.verdict or "—" }}</td>
+          <td class="small muted">{{ s.reason|truncate(90) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Audit trail</h2>
+    <p class="muted small">{{ run.audit|length }} entries, hash-chained.</p>
+    <table class="audit">
+      <thead><tr><th>#</th><th>kind</th><th>subject</th><th>decision</th><th>rule</th></tr></thead>
+      <tbody>
+      {% for a in run.audit[:40] %}
+        <tr class="{{ 'deny' if a.decision == 'deny' else '' }}">
+          <td class="mono">{{ a.seq }}</td>
+          <td class="small">{{ a.kind }}</td>
+          <td class="mono tiny">{{ a.subject|truncate(40) }}</td>
+          <td class="small">{{ a.decision }}</td>
+          <td class="mono tiny">{{ a.rule_id }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Budget</h2>
+    <table class="kv">
+      {% for k, v in result.budget.items() if k != "limits" %}
+      <tr><th>{{ k }}</th><td>{{ v }}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted small">limits: {{ result.budget.limits }}</p>
+  </div>
+  <div class="card">
+    <h2>LLM economy</h2>
+    {% if llm and llm.decisions %}
+    <table class="kv">
+      <tr><th>mode</th><td>{{ llm.mode }}</td></tr>
+      <tr><th>model calls</th><td>{{ llm.model_calls }}</td></tr>
+      <tr><th>local resolutions</th><td>{{ llm.local_resolutions }}</td></tr>
+      <tr><th>refused by budget</th><td>{{ llm.refused }}</td></tr>
+      <tr><th>model duty cycle</th><td>{{ llm.model_duty_cycle }}</td></tr>
+      <tr><th>estimated tokens</th><td>{{ llm.tokens }}</td></tr>
+    </table>
+    <p class="muted small">The model perceives and proposes only; planning, execution and verdicts are kernel decisions.</p>
+    {% else %}
+    <p class="muted small">This run never consulted the model port.</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>Policy in force</h2>
+    <pre class="code">{{ run.policy_doc | tojson(indent=2) }}</pre>
+  </div>
+</section>
+{% endblock %}

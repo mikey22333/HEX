@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# local state
+.hex/
+*.db
+*.sqlite3
+.env
+
+# generated reports stay out of git, except the committed benchmark that
+# documents the evaluation in docs/EVALUATION.md
+reports/*
+!reports/.gitkeep
+!reports/benchmark.md
+!reports/benchmark.json
+# one end-to-end pentest report is committed so readers can see what the tool
+# actually produces (see docs/PENTESTING.md); everything else stays out
+!reports/pentest-demo.md

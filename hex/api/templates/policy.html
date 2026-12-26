@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}HEX · policy{% endblock %}
+{% block content %}
+<h1>Policy</h1>
+<p class="lede">
+  Default-deny. Every target of every action is checked before a pack touches it; budgets are enforced
+  by the kernel; risky actions need an approval gate. The policy is read-only here on purpose — changing
+  scope is an operator action, not a web action.
+</p>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Scope</h2>
+    <table class="kv">
+      <tr><th>allowed hosts</th><td class="mono small">{{ policy.scope.hosts|join(", ") or "— (nothing)" }}</td></tr>
+      <tr><th>allowed URLs</th><td class="mono small">{{ policy.scope.urls|join(", ") or "any path on an allowed host" }}</td></tr>
+      <tr><th>cloud accounts</th><td class="mono small">{{ policy.scope.cloud_accounts|join(", ") or "— (nothing)" }}</td></tr>
+      <tr><th>allowed ports</th><td class="mono small">{{ policy.scope.ports|join(", ") or "any port on an allowed host" }}</td></tr>
+      <tr><th>deny hosts</th><td class="mono small">{{ policy.scope.deny_hosts|join(", ") or "—" }}</td></tr>
+      <tr><th>default effect</th><td class="mono small">{{ policy.default_effect }}</td></tr>
+      <tr><th>require replay</th><td class="mono small">{{ policy.require_replay }}</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Budgets &amp; approvals</h2>
+    <table class="kv">
+      {% for k, v in policy.budgets.items() %}
+      <tr><th>{{ k }}</th><td>{{ v }}</td></tr>
+      {% endfor %}
+      <tr><th>approval required for</th><td>{{ policy.approvals.require_for_risk|join(", ") }}</td></tr>
+      <tr><th>approval mode</th><td>{{ policy.approvals.mode }}</td></tr>
+      <tr><th>pre-approved actions</th><td class="mono small">{{ policy.approvals.granted_actions|join(", ") or "—" }}</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Policy document</h2>
+  <pre class="code">{{ policy | tojson(indent=2) }}</pre>
+</section>
+{% endblock %}

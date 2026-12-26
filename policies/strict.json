@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "name": "hex-strict",
+  "description": "One web application, recon and login only; nothing else is reachable.",
+  "default_effect": "deny",
+  "scope": {
+    "hosts": [
+      "127.0.0.1"
+    ],
+    "urls": [
+      "http://127.0.0.1:8080"
+    ],
+    "cloud_accounts": [],
+    "ports": [
+      8080
+    ],
+    "deny_hosts": [],
+    "deny_urls": []
+  },
+  "budgets": {
+    "max_steps": 6,
+    "max_cost": 20.0,
+    "max_wall_seconds": 120.0,
+    "max_requests": 40,
+    "max_replans": 2
+  },
+  "approvals": {
+    "require_for_risk": [
+      "high"
+    ],
+    "granted_actions": [],
+    "mode": "deny"
+  },
+  "require_replay": true,
+  "allow_private_targets": true,
+  "deny_public_internet": true
+}

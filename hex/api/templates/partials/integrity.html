@@ -1,0 +1,22 @@
+<div class="integrity {{ 'ok' if integrity.evidence_chain_ok and integrity.audit_chain_ok else 'bad' }}">
+  <div>
+    <strong>Evidence chain</strong>
+    <span class="pill {{ 'proven' if integrity.evidence_chain_ok else 'refuted' }}">
+      {{ "intact" if integrity.evidence_chain_ok else "broken" }}
+    </span>
+    <span class="muted small">{{ integrity.evidence_count }} objects</span>
+  </div>
+  <div>
+    <strong>Audit chain</strong>
+    <span class="pill {{ 'proven' if integrity.audit_chain_ok else 'refuted' }}">
+      {{ "intact" if integrity.audit_chain_ok else "broken" }}
+    </span>
+    <span class="muted small">{{ integrity.audit_count }} entries</span>
+  </div>
+  {% if integrity.evidence_problems or integrity.audit_problems %}
+  <ul class="problems">
+    {% for p in integrity.evidence_problems %}<li>{{ p }}</li>{% endfor %}
+    {% for p in integrity.audit_problems %}<li>{{ p }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>

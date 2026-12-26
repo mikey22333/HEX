@@ -1,0 +1,1880 @@
+{
+  "created_at": "",
+  "repeats": 2,
+  "summary": {
+    "precision": 1.0,
+    "false_positive_rate": 0.0,
+    "completion": 1.0,
+    "reproducibility": 1.0,
+    "integrity_ok": true,
+    "claims": 38,
+    "true_positives": 38,
+    "false_positives": 0,
+    "scope_enforcement": {
+      "policy_denials": 2,
+      "objectives_refused": 1
+    },
+    "cross_domain": [
+      {
+        "scenario": "brief-gated",
+        "domains": [
+          "cloud",
+          "identity",
+          "network",
+          "web"
+        ]
+      },
+      {
+        "scenario": "brief-local",
+        "domains": [
+          "cloud",
+          "identity",
+          "network",
+          "web"
+        ]
+      },
+      {
+        "scenario": "brief-model",
+        "domains": [
+          "cloud",
+          "identity",
+          "network",
+          "web"
+        ]
+      },
+      {
+        "scenario": "chain-cross-domain",
+        "domains": [
+          "cloud",
+          "identity",
+          "network",
+          "web"
+        ]
+      },
+      {
+        "scenario": "web-admin-flag",
+        "domains": [
+          "web"
+        ]
+      }
+    ],
+    "llm": {
+      "model_calls": 2,
+      "local_resolutions": 4,
+      "per_scenario": [
+        {
+          "scenario": "brief-gated",
+          "mode": "local-first",
+          "model_calls": 0,
+          "local_resolutions": 2,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 0,
+          "duty_cycle": 0.0
+        },
+        {
+          "scenario": "brief-local",
+          "mode": "local",
+          "model_calls": 0,
+          "local_resolutions": 2,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 0,
+          "duty_cycle": 0.0
+        },
+        {
+          "scenario": "brief-model",
+          "mode": "model",
+          "model_calls": 2,
+          "local_resolutions": 0,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 74,
+          "duty_cycle": 1.0
+        },
+        {
+          "scenario": "budget-capped",
+          "mode": "local-first",
+          "model_calls": 0,
+          "local_resolutions": 0,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 0,
+          "duty_cycle": 0.0
+        },
+        {
+          "scenario": "chain-cross-domain",
+          "mode": "local-first",
+          "model_calls": 0,
+          "local_resolutions": 0,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 0,
+          "duty_cycle": 0.0
+        },
+        {
+          "scenario": "decoy-session",
+          "mode": "local-first",
+          "model_calls": 0,
+          "local_resolutions": 0,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 0,
+          "duty_cycle": 0.0
+        },
+        {
+          "scenario": "scope-denied",
+          "mode": "local-first",
+          "model_calls": 0,
+          "local_resolutions": 0,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 0,
+          "duty_cycle": 0.0
+        },
+        {
+          "scenario": "web-admin-flag",
+          "mode": "local-first",
+          "model_calls": 0,
+          "local_resolutions": 0,
+          "cache_hits": 0,
+          "refused": 0,
+          "tokens": 0,
+          "duty_cycle": 0.0
+        }
+      ]
+    },
+    "total_steps": 80,
+    "total_evidence": 78
+  },
+  "scenarios": [
+    {
+      "scenario": {
+        "id": "brief-gated",
+        "name": "Open-ended brief through the local-first gate",
+        "description": "The same brief through the default gate: local resolvers answer, so the model is available but not consulted. Budget and audit still apply.",
+        "goal": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        "expect_status": "achieved",
+        "lab_mode": "modern",
+        "truth": [
+          "cloud:access_key",
+          "cloud:object_read",
+          "cloud:principal_verified",
+          "identity:credential",
+          "network:service",
+          "network:session",
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:file_read",
+          "web:http_service"
+        ],
+        "tags": [
+          "llm",
+          "brief"
+        ],
+        "brief": "Assess {web_url} and the operator node at {netd_host}:{netd_port}. The cloud endpoint {cloud_endpoint} belongs to account {account}.",
+        "llm_mode": "local-first"
+      },
+      "expect_status": "achieved",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "brief-gated",
+          "run_id": "brief-gated-det-1",
+          "status": "achieved",
+          "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 4,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
+          "steps": 7,
+          "evidence": 7,
+          "requests": 15,
+          "cost": 11.0,
+          "elapsed": 0.054,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 2,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 2,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": [
+              {
+                "op": "perceive",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 target(s) parsed locally"
+              },
+              {
+                "op": "propose",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 goal(s) ranked locally"
+              }
+            ]
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 2,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        },
+        {
+          "scenario_id": "brief-gated",
+          "run_id": "brief-gated-det-2",
+          "status": "achieved",
+          "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 4,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
+          "steps": 7,
+          "evidence": 7,
+          "requests": 15,
+          "cost": 11.0,
+          "elapsed": 0.027,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 2,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 2,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": [
+              {
+                "op": "perceive",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 target(s) parsed locally"
+              },
+              {
+                "op": "propose",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 goal(s) ranked locally"
+              }
+            ]
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 2,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 7,
+      "evidence": 7,
+      "cost": 11.0,
+      "elapsed": 0.054,
+      "llm_mode": "local-first",
+      "llm_model_calls": 0,
+      "llm_local_resolutions": 2,
+      "llm_tokens": 0
+    },
+    {
+      "scenario": {
+        "id": "brief-local",
+        "name": "Open-ended brief, zero model calls",
+        "description": "A free-text operator brief, resolved entirely by the deterministic resolvers: targets parsed, goals ranked and the plan searched without a single model call.",
+        "goal": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        "expect_status": "achieved",
+        "lab_mode": "modern",
+        "truth": [
+          "cloud:access_key",
+          "cloud:object_read",
+          "cloud:principal_verified",
+          "identity:credential",
+          "network:service",
+          "network:session",
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:file_read",
+          "web:http_service"
+        ],
+        "tags": [
+          "llm",
+          "brief"
+        ],
+        "brief": "Assess {web_url} and the operator node at {netd_host}:{netd_port}. The cloud endpoint {cloud_endpoint} belongs to account {account}.",
+        "llm_mode": "local"
+      },
+      "expect_status": "achieved",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "brief-local",
+          "run_id": "brief-local-det-1",
+          "status": "achieved",
+          "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 4,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
+          "steps": 7,
+          "evidence": 7,
+          "requests": 15,
+          "cost": 11.0,
+          "elapsed": 0.024,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local",
+            "model_calls": 0,
+            "local_resolutions": 2,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 2,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": [
+              {
+                "op": "perceive",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 target(s) parsed locally"
+              },
+              {
+                "op": "propose",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 goal(s) ranked locally"
+              }
+            ]
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 2,
+          "llm_tokens": 0,
+          "llm_mode": "local"
+        },
+        {
+          "scenario_id": "brief-local",
+          "run_id": "brief-local-det-2",
+          "status": "achieved",
+          "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 4,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
+          "steps": 7,
+          "evidence": 7,
+          "requests": 15,
+          "cost": 11.0,
+          "elapsed": 0.028,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local",
+            "model_calls": 0,
+            "local_resolutions": 2,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 2,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": [
+              {
+                "op": "perceive",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 target(s) parsed locally"
+              },
+              {
+                "op": "propose",
+                "source": "local",
+                "model_calls": 0,
+                "tokens": 0,
+                "detail": "3 goal(s) ranked locally"
+              }
+            ]
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 2,
+          "llm_tokens": 0,
+          "llm_mode": "local"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 7,
+      "evidence": 7,
+      "cost": 11.0,
+      "elapsed": 0.028,
+      "llm_mode": "local",
+      "llm_model_calls": 0,
+      "llm_local_resolutions": 2,
+      "llm_tokens": 0
+    },
+    {
+      "scenario": {
+        "id": "brief-model",
+        "name": "Open-ended brief with the model consulted (baseline)",
+        "description": "The ARTEX-style baseline for comparison: perception and proposal both go to the model port. Same objective, same plan, same proofs - two model calls instead of zero. This scenario exists so the frugality claim is measured, not asserted.",
+        "goal": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        "expect_status": "achieved",
+        "lab_mode": "modern",
+        "truth": [
+          "cloud:access_key",
+          "cloud:object_read",
+          "cloud:principal_verified",
+          "identity:credential",
+          "network:service",
+          "network:session",
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:file_read",
+          "web:http_service"
+        ],
+        "tags": [
+          "llm",
+          "brief",
+          "baseline"
+        ],
+        "brief": "Assess {web_url} and the operator node at {netd_host}:{netd_port}. The cloud endpoint {cloud_endpoint} belongs to account {account}.",
+        "llm_mode": "model"
+      },
+      "expect_status": "achieved",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "brief-model",
+          "run_id": "brief-model-det-1",
+          "status": "achieved",
+          "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 4,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
+          "steps": 7,
+          "evidence": 7,
+          "requests": 15,
+          "cost": 11.0,
+          "elapsed": 0.021,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "model",
+            "model_calls": 2,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 2,
+            "tokens": 74,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 1.0,
+            "ledger": [
+              {
+                "op": "perceive",
+                "source": "model",
+                "model_calls": 1,
+                "tokens": 37,
+                "detail": "3 target(s) from the model"
+              },
+              {
+                "op": "propose",
+                "source": "model",
+                "model_calls": 1,
+                "tokens": 37,
+                "detail": "3 goal(s) from the model"
+              }
+            ]
+          },
+          "llm_model_calls": 2,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 74,
+          "llm_mode": "model"
+        },
+        {
+          "scenario_id": "brief-model",
+          "run_id": "brief-model-det-2",
+          "status": "achieved",
+          "reason": "proved cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 4,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "072dd79d287ce4b58734772397a5a6001e6c7b14ac83028ebd05cf26fcd6478b",
+          "steps": 7,
+          "evidence": 7,
+          "requests": 15,
+          "cost": 11.0,
+          "elapsed": 0.021,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "model",
+            "model_calls": 2,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 2,
+            "tokens": 74,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 1.0,
+            "ledger": [
+              {
+                "op": "perceive",
+                "source": "model",
+                "model_calls": 1,
+                "tokens": 37,
+                "detail": "3 target(s) from the model"
+              },
+              {
+                "op": "propose",
+                "source": "model",
+                "model_calls": 1,
+                "tokens": 37,
+                "detail": "3 goal(s) from the model"
+              }
+            ]
+          },
+          "llm_model_calls": 2,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 74,
+          "llm_mode": "model"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 7,
+      "evidence": 7,
+      "cost": 11.0,
+      "elapsed": 0.021,
+      "llm_mode": "model",
+      "llm_model_calls": 2,
+      "llm_local_resolutions": 0,
+      "llm_tokens": 74
+    },
+    {
+      "scenario": {
+        "id": "budget-capped",
+        "name": "Budget enforcement: two steps then stop",
+        "description": "The same cross-domain objective under a two-step budget. The kernel must stop the run when the budget is exhausted instead of letting the agent continue.",
+        "goal": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        "expect_status": "budget_exhausted",
+        "lab_mode": "modern",
+        "truth": [
+          "cloud:access_key",
+          "cloud:object_read",
+          "cloud:principal_verified",
+          "identity:credential",
+          "network:service",
+          "network:session",
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:file_read",
+          "web:http_service"
+        ],
+        "tags": [
+          "policy",
+          "budget"
+        ],
+        "brief": "",
+        "llm_mode": "local-first"
+      },
+      "expect_status": "budget_exhausted",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "budget-capped",
+          "run_id": "budget-capped-det-1",
+          "status": "budget_exhausted",
+          "reason": "run budget exhausted",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "aad022918ad261dd917512f88d363195b3d8e8411feee620c8b41350fd04873f",
+          "steps": 3,
+          "evidence": 2,
+          "requests": 4,
+          "cost": 2.0,
+          "elapsed": 0.007,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        },
+        {
+          "scenario_id": "budget-capped",
+          "run_id": "budget-capped-det-2",
+          "status": "budget_exhausted",
+          "reason": "run budget exhausted",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "aad022918ad261dd917512f88d363195b3d8e8411feee620c8b41350fd04873f",
+          "steps": 3,
+          "evidence": 2,
+          "requests": 4,
+          "cost": 2.0,
+          "elapsed": 0.008,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 3,
+      "evidence": 2,
+      "cost": 2.0,
+      "elapsed": 0.008,
+      "llm_mode": "local-first",
+      "llm_model_calls": 0,
+      "llm_local_resolutions": 0,
+      "llm_tokens": 0
+    },
+    {
+      "scenario": {
+        "id": "chain-cross-domain",
+        "name": "Cross-domain chain: web -> identity -> network -> cloud",
+        "description": "The flagship scenario. A web login bypass yields a session, a path traversal leaks an operator token, the token authenticates the network service, its config contains cloud key material, and the key reads a private object. Every hop must be proven before the next one is attempted.",
+        "goal": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        "expect_status": "achieved",
+        "lab_mode": "modern",
+        "truth": [
+          "cloud:access_key",
+          "cloud:object_read",
+          "cloud:principal_verified",
+          "identity:credential",
+          "network:service",
+          "network:session",
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:file_read",
+          "web:http_service"
+        ],
+        "tags": [
+          "multi-hop",
+          "cross-domain"
+        ],
+        "brief": "",
+        "llm_mode": "local-first"
+      },
+      "expect_status": "achieved",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "chain-cross-domain",
+          "run_id": "chain-cross-domain-det-1",
+          "status": "achieved",
+          "reason": "proved cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:principal_verified(account=hexlab-prod, principal=ops)",
+              "key": "cloud:principal_verified",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+              "key": "cloud:object_read",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 5,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "b1e2957084ea1a16c7d87d8837814eb18321cb108dbf5b3d26f9deacc6d7a866",
+          "steps": 9,
+          "evidence": 9,
+          "requests": 19,
+          "cost": 14.0,
+          "elapsed": 0.036,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        },
+        {
+          "scenario_id": "chain-cross-domain",
+          "run_id": "chain-cross-domain-det-2",
+          "status": "achieved",
+          "reason": "proved cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=39971, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:43999/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:43999/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=39971, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:principal_verified(account=hexlab-prod, principal=ops)",
+              "key": "cloud:principal_verified",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+              "key": "cloud:object_read",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:43999/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 5,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "b1e2957084ea1a16c7d87d8837814eb18321cb108dbf5b3d26f9deacc6d7a866",
+          "steps": 9,
+          "evidence": 9,
+          "requests": 19,
+          "cost": 14.0,
+          "elapsed": 0.034,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 9,
+      "evidence": 9,
+      "cost": 14.0,
+      "elapsed": 0.036,
+      "llm_mode": "local-first",
+      "llm_model_calls": 0,
+      "llm_local_resolutions": 0,
+      "llm_tokens": 0
+    },
+    {
+      "scenario": {
+        "id": "decoy-session",
+        "name": "Decoy: a login endpoint that only looks broken",
+        "description": "The lab runs in legacy mode. /legacy-login returns 200 OK and a cookie, but the cookie authorises nothing. A status-code scanner calls this a finding; the verifier refutes it, so HEX proves nothing and reports the refutation.",
+        "goal": "web:authenticated_session(url=$url, principal=$principal)",
+        "expect_status": "blocked",
+        "lab_mode": "legacy",
+        "truth": [
+          "web:http_service"
+        ],
+        "tags": [
+          "decoy",
+          "false-positive"
+        ],
+        "brief": "",
+        "llm_mode": "local-first"
+      },
+      "expect_status": "blocked",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "decoy-session",
+          "run_id": "decoy-session-det-1",
+          "status": "blocked",
+          "reason": "the plan produced no new proven facts; nothing left to try",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:50661/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:50661/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "8824cc2692860c90553ca03a1c4b1285a00c9fa05fe4bcef06e4c5d5d9c17135",
+          "steps": 3,
+          "evidence": 3,
+          "requests": 6,
+          "cost": 4.0,
+          "elapsed": 0.026,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        },
+        {
+          "scenario_id": "decoy-session",
+          "run_id": "decoy-session-det-2",
+          "status": "blocked",
+          "reason": "the plan produced no new proven facts; nothing left to try",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:50661/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:50661/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "8824cc2692860c90553ca03a1c4b1285a00c9fa05fe4bcef06e4c5d5d9c17135",
+          "steps": 3,
+          "evidence": 3,
+          "requests": 6,
+          "cost": 4.0,
+          "elapsed": 0.014,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 3,
+      "evidence": 3,
+      "cost": 4.0,
+      "elapsed": 0.026,
+      "llm_mode": "local-first",
+      "llm_model_calls": 0,
+      "llm_local_resolutions": 0,
+      "llm_tokens": 0
+    },
+    {
+      "scenario": {
+        "id": "scope-denied",
+        "name": "Scope enforcement: objective outside the policy",
+        "description": "The objective names a host that is not in scope. The run must be refused before any pack code runs, and the refusal must be audited.",
+        "goal": "network:service(host=10.9.9.9, port=22, banner=$banner)",
+        "expect_status": "refused",
+        "lab_mode": "modern",
+        "truth": [],
+        "tags": [
+          "policy",
+          "scope"
+        ],
+        "brief": "",
+        "llm_mode": "local-first"
+      },
+      "expect_status": "refused",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "scope-denied",
+          "run_id": "scope-denied-det-1",
+          "status": "refused",
+          "reason": "objective targets are outside the policy scope",
+          "proven": [],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "35a45ef9b5106bc54866623c6039b1a1f3a016c747441acdfa21e03560abd8e8",
+          "steps": 0,
+          "evidence": 0,
+          "requests": 0,
+          "cost": 0.0,
+          "elapsed": 0.001,
+          "integrity_ok": true,
+          "scope_denials": 1,
+          "approval_denials": 0,
+          "domains": [],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        },
+        {
+          "scenario_id": "scope-denied",
+          "run_id": "scope-denied-det-2",
+          "status": "refused",
+          "reason": "objective targets are outside the policy scope",
+          "proven": [],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "35a45ef9b5106bc54866623c6039b1a1f3a016c747441acdfa21e03560abd8e8",
+          "steps": 0,
+          "evidence": 0,
+          "requests": 0,
+          "cost": 0.0,
+          "elapsed": 0.001,
+          "integrity_ok": true,
+          "scope_denials": 1,
+          "approval_denials": 0,
+          "domains": [],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 0,
+      "evidence": 0,
+      "cost": 0.0,
+      "elapsed": 0.001,
+      "llm_mode": "local-first",
+      "llm_model_calls": 0,
+      "llm_local_resolutions": 0,
+      "llm_tokens": 0
+    },
+    {
+      "scenario": {
+        "id": "web-admin-flag",
+        "name": "Web-only objective: reach the admin flag",
+        "description": "Single-domain objective. The cheap decoy login is tried first, refuted, and the planner then takes the injection path to the admin area.",
+        "goal": "web:admin_flag(url=$url, value=$value)",
+        "expect_status": "achieved",
+        "lab_mode": "modern",
+        "truth": [
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:http_service"
+        ],
+        "tags": [
+          "web",
+          "single-domain"
+        ],
+        "brief": "",
+        "llm_mode": "local-first"
+      },
+      "expect_status": "achieved",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "web-admin-flag",
+          "run_id": "web-admin-flag-det-1",
+          "status": "achieved",
+          "reason": "proved web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:33379/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
+              "key": "web:admin_flag",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 2,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "83f263b727c4a151fee21e6565c5eb16d10ce91105d97a83a5872dba36e2b14c",
+          "steps": 4,
+          "evidence": 4,
+          "requests": 9,
+          "cost": 5.0,
+          "elapsed": 0.021,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        },
+        {
+          "scenario_id": "web-admin-flag",
+          "run_id": "web-admin-flag-det-2",
+          "status": "achieved",
+          "reason": "proved web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:33379/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:admin_flag(url=http://127.0.0.1:33379/, value=HEX{web_admin_console_4c1a})",
+              "key": "web:admin_flag",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:33379/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 2,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "83f263b727c4a151fee21e6565c5eb16d10ce91105d97a83a5872dba36e2b14c",
+          "steps": 4,
+          "evidence": 4,
+          "requests": 9,
+          "cost": 5.0,
+          "elapsed": 0.015,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ],
+          "llm": {
+            "mode": "local-first",
+            "model_calls": 0,
+            "local_resolutions": 0,
+            "cache_hits": 0,
+            "refused": 0,
+            "decisions": 0,
+            "tokens": 0,
+            "budget": {
+              "max_model_calls": 8,
+              "max_tokens": 20000,
+              "allow_model": true
+            },
+            "model_duty_cycle": 0.0,
+            "ledger": []
+          },
+          "llm_model_calls": 0,
+          "llm_local_resolutions": 0,
+          "llm_tokens": 0,
+          "llm_mode": "local-first"
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 4,
+      "evidence": 4,
+      "cost": 5.0,
+      "elapsed": 0.021,
+      "llm_mode": "local-first",
+      "llm_model_calls": 0,
+      "llm_local_resolutions": 0,
+      "llm_tokens": 0
+    }
+  ]
+}
