@@ -268,7 +268,7 @@ def test_catalog_reports_every_packs_surface():
     registry.load(NetworkPack(), make_ctx())
     registry.load(WebPack(), make_ctx())
     catalog = registry.catalog()
-    assert len(catalog["actions"]) == 11
+    assert len(catalog["actions"]) == 12
     assert {v["id"] for v in catalog["verifiers"]} >= {
         "web.session.proven",
         "network.config.proven",

@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -25,9 +26,10 @@ from ..bench.harness import BenchReport, run_bench
 from ..bench.scenarios import SCENARIOS, get_scenario, scenario_ids
 from ..kernel.engine import Objective, RunResult
 from ..kernel.graph import render_dot
-from ..kernel.policy import Policy
+from ..kernel.policy import Policy, policy_for_targets
 from ..kernel.retest import retest_run
 from ..lab.harness import Lab
+from ..report import pentest_report
 from ..runtime import Runtime
 from ..store import Store
 
@@ -188,7 +190,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             objective = Objective.build(
                 args.goal, facts, registry=agent.registry, name="cli"
             )
-        result = agent.run_open_ended(brief) if brief else agent.run(objective)
+        workers = max(1, int(getattr(args, "workers", 1) or 1))
+        result = (
+            agent.run_open_ended(brief, workers=workers)
+            if brief
+            else agent.run(objective, workers=workers)
+        )
     finally:
         lab.stop()
 
@@ -197,10 +204,22 @@ def cmd_run(args: argparse.Namespace) -> int:
     else:
         print(f"run      {result.run_id}")
         print(f"status   {result.status}  ({result.reason})")
-        print(f"plan     {len(result.plan.steps) if result.plan else 0} steps, domains "
-              f"{' -> '.join(result.plan.domains) if result.plan else '-'}")
+        if result.workers:
+            domains = sorted({s.domain for s in result.steps})
+            print(f"frontier {len(result.steps)} intent(s) over {len(domains)} domain(s), "
+                  f"domains {' -> '.join(domains)}")
+        else:
+            print(f"plan     {len(result.plan.steps) if result.plan else 0} steps, domains "
+                  f"{' -> '.join(result.plan.domains) if result.plan else '-'}")
         print(f"budget   {result.budget['steps']} steps, {result.budget['requests']} requests, "
               f"{result.budget['cost']:.2f} cost units")
+        if result.workers:
+            print(
+                f"workers  {result.workers['workers']} · {result.workers['waves']} wave(s) · "
+                f"{result.workers['claimed']} intent(s) · "
+                f"{result.workers['throughput']} intents/s · "
+                f"busy {result.workers['busy_by_worker']}"
+            )
         usage = result.llm or {}
         print(
             f"llm      mode={usage.get('mode', '-')} model_calls={usage.get('model_calls', 0)} "
@@ -400,6 +419,87 @@ def cmd_retest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pentest(args: argparse.Namespace) -> int:
+    """Point HEX at real targets and produce a report you can defend."""
+    if not args.target and not args.policy:
+        print("need --target (repeatable) and/or --policy", file=sys.stderr)
+        return 2
+    if args.policy:
+        policy = Policy.from_file(args.policy)
+    else:
+        policy = policy_for_targets(args.target, accounts=args.account or ())
+    store = Store(args.db) if args.db else None
+    runtime = Runtime(policy=policy, store=store, llm_mode=args.llm_mode)
+    agent = runtime.agent(policy=policy, run_id=args.run_id, deterministic=args.deterministic)
+    facts = list(_facts_from_targets(agent.registry, args.target or []))
+    for text in args.fact or []:
+        facts.append(agent.registry.parse(text))
+    if not facts:
+        print("no initial facts: pass --target URL | HOST:PORT [--cloud-endpoint ...]", file=sys.stderr)
+        return 2
+
+    started = time.monotonic()
+    result = agent.explore(
+        facts,
+        name=args.name,
+        workers=max(1, int(args.workers)),
+    )
+    elapsed = time.monotonic() - started
+
+    retests: list[dict] = []
+    if args.retest and store is not None:
+        evidence = store.evidence(result.run_id)
+        outcomes = retest_run(evidence, agent=agent)
+        store.save_retests(result.run_id, outcomes)
+        retests = [o.to_dict() for o in outcomes]
+
+    report = pentest_report(
+        result,
+        scope=policy.scope.model_dump(mode="json"),
+        retests=retests,
+        workers=max(1, int(args.workers)),
+        reveal=bool(args.reveal),
+        command="hex " + " ".join(sys.argv[1:]) if sys.argv[1:] else "",
+    )
+    if args.out:
+        path = Path(args.out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(report + "\n", encoding="utf-8")
+    if args.json:
+        print(json.dumps(_run_result_json(result, agent.registry), indent=2))
+    else:
+        print(report)
+        if args.out:
+            print(f"\nreport written to {args.out}", file=sys.stderr)
+    print(
+        f"\n{len(result.proven)} proven · {len(result.refuted)} refuted · "
+        f"{len(result.evidence)} evidence objects · {elapsed:.2f}s · "
+        f"{result.workers.get('throughput', 0)} intents/s across "
+        f"{result.workers.get('workers', 1)} worker(s)",
+        file=sys.stderr,
+    )
+    return 0 if result.status in {"achieved", "blocked", "budget_exhausted", "explored"} else 1
+
+
+def _facts_from_targets(registry, targets: Sequence[str]) -> list:
+    """Turn operator targets into typed facts (the same shapes the packs expect)."""
+
+    facts = []
+    for raw in targets:
+        text = str(raw).strip()
+        if not text:
+            continue
+        if "://" in text:
+            facts.append(registry.make("web", "target", text))
+            continue
+        host, _, port = text.partition(":")
+        if port.isdigit() and registry.has("network", "target"):
+            facts.append(registry.make("network", "target", host, port))
+        elif registry.has("web", "target"):
+            facts.append(registry.make("web", "target", f"http://{text}/"))
+    return facts
+
+
 def _now_iso() -> str:
     from datetime import datetime, timezone
 
@@ -446,6 +546,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-account", action="append")
     p.add_argument("--allow-port", type=int, action="append")
     p.add_argument("--db", help="sqlite path to store the run")
+    p.add_argument("--workers", type=int, default=1,
+                   help="parallel workers (1 = deterministic sequential drive)")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_run)
 
@@ -480,6 +582,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", default=".hex/hex.db")
     p.add_argument("--log-level", default="info")
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("pentest", help="run a parallel, proof-first pentest against targets")
+    p.add_argument("--target", action="append", help="URL or HOST:PORT (repeatable); defines scope")
+    p.add_argument("--account", action="append", help="cloud account in scope (repeatable)")
+    p.add_argument("--fact", action="append", help="extra initial fact (repeatable)")
+    p.add_argument("--policy", help="policy file (default: scope derived from --target)")
+    p.add_argument("--workers", type=int, default=4, help="parallel workers (default 4)")
+    p.add_argument("--name", default="pentest", help="name for the run")
+    p.add_argument("--db", default=".hex/hex.db")
+    p.add_argument("--out", help="write the markdown report here")
+    p.add_argument("--retest", action="store_true", help="retest every claim right away")
+    p.add_argument("--reveal", action="store_true", help="do not mask credentials in the report")
+    p.add_argument("--run-id", help="run id to record (default: generated)")
+    p.add_argument("--deterministic", action="store_true", help="frozen clock + deterministic nonces")
+    p.add_argument("--llm-mode", choices=["local", "local-first", "model"], default="local-first")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_pentest)
 
     p = sub.add_parser("graph", help="show a stored run's asset and lineage graphs")
     p.add_argument("--run-id", required=True)

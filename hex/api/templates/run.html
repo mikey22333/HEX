@@ -37,6 +37,30 @@
   <div class="metric"><strong>{{ result.counts.steps }}</strong><small>steps executed</small></div>
 </section>
 
+{% if result.workers and result.workers.workers %}
+<section class="card">
+  <h2>Parallel frontier</h2>
+  <p class="muted small">
+    {{ result.workers.claimed }} intent(s) claimed by {{ result.workers.workers }} worker(s) in
+    {{ result.workers.waves }} wave(s) of breadth-first grounding. Facts proven in a wave unlock the
+    next one; the evidence sequence and the audit chain are appended under a lock, so concurrency
+    cannot reorder what was proven, only what finished first.
+  </p>
+  <table class="plan">
+    <thead><tr><th>waves</th><th>intents</th><th>proven</th><th>refuted</th><th>denied</th><th>throughput</th></tr></thead>
+    <tbody><tr>
+      <td class="mono">{{ result.workers.waves }}</td>
+      <td class="mono">{{ result.workers.claimed }}</td>
+      <td class="mono">{{ result.workers.proven }}</td>
+      <td class="mono">{{ result.workers.refuted }}</td>
+      <td class="mono">{{ result.workers.denied }}</td>
+      <td class="mono">{{ result.workers.throughput }} /s</td>
+    </tr></tbody>
+  </table>
+  <p class="muted small mono">frontier sizes: {{ result.workers.frontier_sizes|join(", ") }}</p>
+</section>
+{% endif %}
+
 <div id="integrity">
   {% include "partials/integrity.html" %}
 </div>

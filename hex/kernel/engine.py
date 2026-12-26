@@ -20,10 +20,14 @@ executes and never decides a verdict.
 from __future__ import annotations
 
 import secrets
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence
 
+from ..llm import local_proposals
 from ..packs.base import PackRegistry
 from .actions import Action, ActionLibrary, Plan, PlanStep
 from .audit import AuditLog
@@ -44,6 +48,7 @@ from .facts import (
 from .graph import build_run_graph
 from .planner import Planner, target_key
 from .policy import PolicyEngine
+from .pool import FrontierStats, Intent, ground_intents
 from .verifiers import ReplayContext, Verdict, Verification, VerifierRegistry
 
 __all__ = ["Objective", "Finding", "StepRecord", "RunResult", "Agent", "STATUS"]
@@ -192,6 +197,7 @@ class RunResult:
     policy: dict = field(default_factory=dict)
     llm: dict = field(default_factory=dict)
     graph: dict = field(default_factory=dict)
+    workers: dict = field(default_factory=dict)
 
     # -- views ------------------------------------------------------------- #
 
@@ -243,6 +249,7 @@ class RunResult:
             "fingerprint": self.fingerprint,
             "llm": self.llm,
             "graph": self.graph,
+            "workers": self.workers,
             "counts": {
                 "proven": len(self.proven),
                 "refuted": len(self.refuted),
@@ -313,6 +320,13 @@ class Agent:
         self._executed: dict[str, int] = {}  # plan node -> step record index
         self._last_plan: Plan | None = None
         self._avoid: set[tuple] = set()
+        # the pool shares one world state, one evidence chain and one audit log
+        # between workers; every mutation of those goes through this lock while
+        # network I/O and verification stay outside it
+        self._lock = threading.RLock()
+        self._intent_seq = 0
+        self._stopped = threading.Event()
+        self._workers_stats: FrontierStats | None = None
 
     # -- setup ------------------------------------------------------------- #
 
@@ -335,8 +349,12 @@ class Agent:
 
     # -- public API -------------------------------------------------------- #
 
-    def run(self, objective: Objective) -> RunResult:
+    def run(self, objective: Objective, *, workers: int = 1) -> RunResult:
+        if workers < 1:
+            raise ValueError("workers must be at least 1")
         started = self.clock.iso()
+        self._stopped.clear()
+        self._workers_stats = None
         self._audit.record(
             kind="run",
             subject=objective.name,
@@ -353,7 +371,10 @@ class Agent:
                 started_at=started,
             )
 
-        status, reason = self._drive(objective)
+        if workers > 1:
+            status, reason = self._drive_frontier(objective, max(1, int(workers)))
+        else:
+            status, reason = self._drive(objective)
         finished = self.clock.iso()
         result = RunResult(
             run_id=self.run_id,
@@ -377,6 +398,7 @@ class Agent:
             fingerprint=chain_fingerprint(self._evidence),
             policy=self.policy_engine.policy.model_dump(mode="json"),
             llm=self._llm_usage(),
+            workers=self._workers_stats.to_dict() if self._workers_stats else {},
         )
         self._audit.record(
             kind="run",
@@ -392,7 +414,51 @@ class Agent:
             self.store.finish_run(self.run_id, result)
         return result
 
-    def run_open_ended(self, brief: str, *, max_goals: int = 3) -> RunResult:
+    def explore(
+        self,
+        facts: Sequence[Fact],
+        *,
+        name: str = "pentest",
+        goal: FactPattern | None = None,
+        workers: int = 4,
+    ) -> RunResult:
+        """Breadth-first pentest: prove whatever the estate allows, report everything.
+
+        There is no operator goal here, so the objective is the most severe fact
+        type the loaded packs can produce (deterministically ranked, no model).
+        The run keeps going after that goal is proven until the frontier closes,
+        which is what a pentest report needs: coverage, not a single answer.
+        """
+        if workers < 1:
+            raise ValueError("workers must be at least 1")
+        chosen = goal
+        if chosen is None:
+            proposals = local_proposals(
+                observed=facts, library=self.library, registry=self.registry, limit=1
+            )
+            if not proposals:
+                raise HexError("no goal is producible by the loaded packs; add a capability pack")
+            chosen = proposals[0].goal
+        objective = Objective(
+            goal=chosen, initial=tuple(facts), name=name, brief=""
+        )
+        result = self.run(objective, workers=workers)
+        if result.status == "blocked" and result.findings:
+            # ``blocked`` means "the frontier closed without proving the goal",
+            # which for an exploration run is the normal, successful ending: the
+            # estate was mapped and everything provable was proven.  Nothing about
+            # the evidence changes, only the label and the graph that embeds it.
+            result.status = "explored"
+            result.reason = (
+                "frontier closed: every groundable intent was claimed"
+                + ("" if result.proven else " (nothing was provable)")
+            )
+            result.graph = build_run_graph(result, kinds_of=self._fact_kinds).to_dict()
+            if self.store is not None:
+                self.store.finish_run(self.run_id, result)
+        return result
+
+    def run_open_ended(self, brief: str, *, max_goals: int = 3, workers: int = 1) -> RunResult:
         """Perception + proposal by the LLM, planning still symbolic."""
         if self.llm is None:
             raise HexError("run_open_ended needs an LLM port (perception/proposal only)")
@@ -419,7 +485,7 @@ class Agent:
         if goal is None:
             raise HexError("LLM proposed no goal")
         objective = Objective(goal=goal, initial=tuple(initial), name="open-ended", brief=brief)
-        return self.run(objective)
+        return self.run(objective, workers=workers)
 
     # -- internals --------------------------------------------------------- #
 
@@ -432,6 +498,221 @@ class Agent:
         if callable(usage):
             return usage()
         return {"mode": "none", "model_calls": 0, "local_resolutions": 0, "tokens": 0}
+
+    # -- parallel frontier -------------------------------------------------- #
+
+    def _drive_frontier(self, objective: Objective, workers: int) -> tuple[str, str]:
+        """Breadth-first driver: workers claim groundable intents until the frontier closes.
+
+        Same invariants as the sequential driver - preflight, policy, budgets,
+        evidence, verification, "no proof, no fact" - but the unit of work is one
+        grounded action instance instead of a step in a plan, so independent work
+        runs concurrently and a proven fact unlocks the next layer for everyone.
+        """
+        if not self._preflight(objective):
+            return "refused", "objective targets are outside the policy scope"
+        for fact in objective.initial:
+            self._facts[fact] = {"source": "objective", "verdict": "assumed", "evidence_id": ""}
+
+        stats = FrontierStats(workers=workers)
+        started = time.monotonic()
+        executed_keys: set[str] = set()
+        budget_hit = False
+        max_waves = max(4, int(self.policy_engine.policy.budgets.max_steps) + 2)
+
+        for wave in range(max_waves):
+            if self._goal_met(objective.goal):
+                break
+            with self._lock:
+                world = tuple(self._facts)
+                avoid = frozenset(self._avoid)
+            intents = ground_intents(
+                self.library,
+                self.registry,
+                world,
+                avoid=avoid,
+                executed=executed_keys,
+                limit=max(workers * 4, 8),
+            )
+            stats.waves += 1
+            stats.frontier_sizes = (*stats.frontier_sizes, len(intents))
+            if not intents:
+                break
+            self._audit.record(
+                kind="plan",
+                subject=objective.name,
+                decision="allow",
+                rule_id="plan.frontier",
+                detail=(
+                    f"wave {wave}: {len(intents)} intent(s) across "
+                    f"{sorted({i.domain for i in intents})} with {workers} worker(s)"
+                ),
+            )
+            with ThreadPoolExecutor(
+                max_workers=max(1, workers), thread_name_prefix="hex-worker"
+            ) as pool:
+                futures = {
+                    pool.submit(self._execute_intent, intent, wave, worker_slot): (intent, worker_slot)
+                    for slot, intent in enumerate(intents)
+                    for worker_slot in (f"w{slot % max(1, workers)}",)
+                }
+                for future in as_completed(futures):
+                    intent, slot = futures[future]
+                    try:
+                        outcome = future.result()
+                    except Exception as exc:  # pragma: no cover - defensive
+                        outcome = "failed"
+                        self._audit.record(
+                            kind="execute",
+                            subject=intent.key,
+                            decision="deny",
+                            rule_id="execute.crash",
+                            detail=f"{type(exc).__name__}: {exc}",
+                        )
+                    executed_keys.add(intent.key)
+                    stats.claimed += 1
+                    stats.worker_busy[slot] = stats.worker_busy.get(slot, 0) + 1
+                    if outcome == "proven":
+                        stats.executed += 1
+                        stats.proven += 1
+                    elif outcome == "refuted":
+                        stats.executed += 1
+                        stats.refuted += 1
+                    elif outcome == "inconclusive":
+                        stats.executed += 1
+                        stats.inconclusive += 1
+                    elif outcome == "denied":
+                        stats.denied += 1
+                    elif outcome == "budget":
+                        stats.denied += 1
+                        budget_hit = True
+                        self._stopped.set()
+                    elif outcome == "skipped":
+                        stats.skipped_duplicate += 1
+                    else:
+                        stats.failed += 1
+            if budget_hit:
+                break
+
+        stats.wall_seconds = time.monotonic() - started
+        self._workers_stats = stats
+        with self._lock:
+            self._last_plan = None
+        if self._goal_met(objective.goal):
+            return "achieved", self._achieved_reason(objective.goal)
+        if budget_hit:
+            return "budget_exhausted", "run budget exhausted during a frontier wave"
+        if not self._evidence:
+            return "no_plan", "no intent was groundable from the facts handed over"
+        return "blocked", "the frontier closed without proving the goal"
+
+    def _intent_step(self, intent: Intent, action: Action, index: int) -> PlanStep:
+        return PlanStep(
+            index=index,
+            node=f"i{index}",
+            action_id=action.id,
+            domain=action.domain,
+            pack=action.pack,
+            summary=action.summary,
+            verifier=action.verifier,
+            risk=action.risk,
+            cost=action.cost,
+            bindings=dict(intent.bindings),
+            preconditions=action.preconditions,
+            effects=action.effects,
+            initial_support=intent.support,
+            required_names=(),
+        )
+
+    def _execute_intent(self, intent: Intent, wave: int, worker: str) -> str:
+        """One worker executing one intent.  Returns an outcome label."""
+        if self._stopped.is_set():
+            return "skipped"
+        action = self.library.get(intent.action_id)
+        bindings = intent.binding_map
+        with self._lock:
+            self._intent_seq += 1
+            index = self._intent_seq - 1
+        step = self._intent_step(intent, action, index)
+        record = StepRecord(
+            index=index,
+            node=step.node,
+            action_id=action.id,
+            domain=action.domain,
+            pack=action.pack,
+            status="pending",
+            bindings=self._safe_bindings(action, bindings),
+            verifier=action.verifier,
+            risk=action.risk.value,
+            cost=action.cost,
+        )
+        self._audit.record(
+            kind="intent",
+            subject=intent.key,
+            decision="allow",
+            rule_id="intent.claim",
+            detail=f"{worker} claimed {action.id} on {dict(intent.bindings)}",
+            actor=worker,
+        )
+        decision = self.policy_engine.check_step(step, action, bindings, unbounded=[])
+        if not decision.allowed:
+            record.status = "denied"
+            record.reason = decision.reason
+            with self._lock:
+                self._steps.append(record)
+            self._persist_step(record, wave, None)
+            self._audit.record(
+                kind="step",
+                subject=f"{action.id}#{index}",
+                decision="deny",
+                rule_id=decision.rule_id,
+                detail=decision.reason,
+                actor=worker,
+            )
+            return "denied"
+        try:
+            self.policy_engine.consume(action)
+        except BudgetExhausted as exc:
+            record.status = "denied"
+            record.reason = str(exc)
+            with self._lock:
+                self._steps.append(record)
+            self._audit.record(
+                kind="budget",
+                subject=f"{action.id}#{index}",
+                decision="deny",
+                rule_id="budget.exhausted",
+                detail=str(exc),
+                actor=worker,
+            )
+            return "budget"
+        try:
+            produced = self._execute_step(step, action, bindings, record)
+        except HexError as exc:
+            record.status = "failed"
+            record.reason = str(exc)
+            with self._lock:
+                self._steps.append(record)
+            self._persist_step(record, wave, None)
+            self._audit.record(
+                kind="execute",
+                subject=f"{action.id}#{index}",
+                decision="deny",
+                rule_id="execute.error",
+                detail=str(exc),
+                actor=worker,
+            )
+            return "failed"
+        if record.status == "pending":
+            record.status = "executed"
+        with self._lock:
+            self._steps.append(record)
+        self._persist_step(record, wave, None)
+        if produced:
+            return "proven"
+        if record.verdict == Verdict.REFUTED.value:
+            return "refuted"
+        return "inconclusive"
 
     def _drive(self, objective: Objective) -> tuple[str, str]:
         # 0. pre-flight: the objective's own facts must be in scope
@@ -647,31 +928,7 @@ class Agent:
         )
         result = adapter.execute(action.id, bindings)
         effects, effect_problem = self._instantiate_effects(action, bindings, result.outputs)
-
-        evidence = Evidence(
-            run_id=self.run_id,
-            seq=self._seq,
-            step_index=step.index,
-            plan_node=step.node,
-            pack=action.pack,
-            domain=action.domain,
-            action_id=action.id,
-            verifier=action.verifier,
-            kind=result.kind,
-            request=dict(result.request),
-            response=dict(result.response),
-            replay=dict(result.replay),
-            observed_facts=tuple(encode_fact(f) for f in effects),
-            captured_at=self.clock.iso(),
-            nonce=self._nonce(),
-            predecessor=self._prev_hash,
-            extra={"detail": result.detail} if result.detail else {},
-        )
-        self._seq += 1
-        self._prev_hash = evidence.hash
-        self._evidence.append(evidence)
-        self._produced[step.node] = effects
-        record.evidence_id = evidence.evidence_id
+        evidence = self._capture_evidence(step, action, effects, result, record)
 
         ctx = ReplayContext(evidence, adapter, self.policy_engine, self._audit)
         verification = self.verifiers.verify(
@@ -703,23 +960,66 @@ class Agent:
         if self.store is not None:
             self.store.save_evidence(evidence, verification)
 
-        if verification.verdict is Verdict.PROVEN:
-            for fact in effects:
-                self._facts[fact] = {
-                    "source": action.id,
-                    "verdict": "proven",
-                    "evidence_id": evidence.evidence_id,
-                    "step_index": step.index,
-                }
-            self._record_findings(evidence, verification, effects, step, action)
-            self._executed[step.node] = len(self._steps)
-            return True
+        with self._lock:
+            if verification.verdict is Verdict.PROVEN:
+                for fact in effects:
+                    self._facts[fact] = {
+                        "source": action.id,
+                        "verdict": "proven",
+                        "evidence_id": evidence.evidence_id,
+                        "step_index": step.index,
+                    }
+                self._record_findings(evidence, verification, effects, step, action)
+                self._executed[step.node] = len(self._steps)
+                return True
 
-        self._record_findings(evidence, verification, effects[:1], step, action)
-        if verification.verdict is Verdict.REFUTED:
-            # remember the refuted instance so the planner stops proposing it
-            self._avoid.add(target_key(action, dict(bindings)))
-        return False
+            self._record_findings(evidence, verification, effects[:1], step, action)
+            if verification.verdict is Verdict.REFUTED:
+                # remember the refuted instance so the planner stops proposing it
+                self._avoid.add(target_key(action, dict(bindings)))
+            return False
+
+    def _capture_evidence(
+        self,
+        step: PlanStep,
+        action: Action,
+        effects: Sequence[Fact],
+        result: Any,
+        record: StepRecord,
+    ) -> Evidence:
+        """Create the evidence object and append it to the chain, atomically.
+
+        The sequence number and the predecessor hash are the two pieces of state
+        that a parallel run must not interleave, so they are mutated together
+        under the lock.  The capture itself (the adapter call above) happens
+        outside it, which is what makes the pool parallel at all.
+        """
+        with self._lock:
+            evidence = Evidence(
+                run_id=self.run_id,
+                seq=self._seq,
+                step_index=step.index,
+                plan_node=step.node,
+                pack=action.pack,
+                domain=action.domain,
+                action_id=action.id,
+                verifier=action.verifier,
+                kind=result.kind,
+                request=dict(result.request),
+                response=dict(result.response),
+                replay=dict(result.replay),
+                observed_facts=tuple(encode_fact(f) for f in effects),
+                captured_at=self.clock.iso(),
+                nonce=self._nonce(),
+                predecessor=self._prev_hash,
+                extra={"detail": result.detail} if result.detail else {},
+            )
+            self._seq += 1
+            self._prev_hash = evidence.hash
+            self._evidence.append(evidence)
+            self._produced[step.node] = tuple(effects)
+            record.evidence_id = evidence.evidence_id
+            return evidence
 
     def _instantiate_effects(
         self, action: Action, bindings: Mapping[str, str], outputs: Mapping[str, str]
@@ -794,6 +1094,7 @@ class Agent:
             out[spec.name] = "***" if spec.kind == "secret" and value else value
         return out
 
-    def _persist_step(self, record: StepRecord, iteration: int, plan: Plan) -> None:
+    def _persist_step(self, record: StepRecord, iteration: int, plan: Plan | None) -> None:
         if self.store is not None:
-            self.store.save_step(self.run_id, record, iteration, plan.goal.render(self.registry))
+            goal = plan.goal.render(self.registry) if plan is not None else record.action_id
+            self.store.save_step(self.run_id, record, iteration, goal)

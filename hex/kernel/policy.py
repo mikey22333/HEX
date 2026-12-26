@@ -28,6 +28,7 @@ from .actions import Action, PlanStep, Risk
 from .errors import BudgetExhausted, PolicyDenied
 
 __all__ = [
+    "policy_for_targets",
     "Policy",
     "Scope",
     "Budgets",
@@ -178,6 +179,63 @@ def _validate_host_pattern(pattern: str) -> None:
 # --------------------------------------------------------------------------- #
 # decisions
 # --------------------------------------------------------------------------- #
+
+
+def policy_for_targets(
+    targets: Sequence[str],
+    *,
+    accounts: Sequence[str] = (),
+    name: str = "derived-from-targets",
+    budgets: "Budgets | None" = None,
+) -> "Policy":
+    """A default-deny policy whose scope is exactly the targets given.
+
+    This is what ``hex pentest --target …`` uses, and the reason it is a function
+    instead of a template: "the scope is what I typed" should be a property of the
+    code, not of the operator's memory.  Nothing else is reachable, there is no
+    wildcard to widen later, and the document is stored with the run.
+    """
+    from urllib.parse import urlsplit
+
+    hosts: set[str] = set()
+    urls: set[str] = set()
+    ports: set[int] = set()
+    for raw in targets:
+        text = str(raw).strip()
+        if not text:
+            continue
+        if "://" in text:
+            parts = urlsplit(text)
+            host = (parts.hostname or "").lower()
+            if not host:
+                continue
+            port = parts.port or (443 if parts.scheme == "https" else 80)
+            hosts.add(host)
+            ports.add(int(port))
+            urls.add(f"{parts.scheme}://{parts.netloc}{parts.path or '/'}")
+            continue
+        host, _, port_text = text.partition(":")
+        hosts.add(host.strip().lower())
+        if port_text.strip().isdigit():
+            ports.add(int(port_text.strip()))
+    return Policy(
+        name=name,
+        description="derived from the targets the operator named; everything else denied",
+        scope=Scope(
+            hosts=sorted(hosts),
+            urls=sorted(urls),
+            ports=sorted(ports),
+            cloud_accounts=sorted({a for a in accounts if a}),
+        ),
+        budgets=budgets
+        or Budgets(
+            max_steps=60,
+            max_cost=120.0,
+            max_wall_seconds=300.0,
+            max_requests=240,
+            max_replans=8,
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -71,7 +71,20 @@ def normalise_http(
     status: int,
     headers: Mapping[str, str] | Iterable[tuple[str, str]] = (),
     body: str = "",
-    keep_headers: Sequence[str] = ("content-type", "server", "set-cookie", "x-hex-session"),
+    keep_headers: Sequence[str] = (
+        "content-type",
+        "server",
+        "set-cookie",
+        "x-hex-session",
+        # security-relevant headers are part of the capture: a finding about a
+        # missing header has to be replayable, so the headers must be hashed
+        "content-security-policy",
+        "x-frame-options",
+        "x-content-type-options",
+        "strict-transport-security",
+        "referrer-policy",
+        "permissions-policy",
+    ),
 ) -> dict:
     """Normalise an HTTP response into a hashable, deterministic record."""
     items = list(headers.items()) if isinstance(headers, Mapping) else list(headers)

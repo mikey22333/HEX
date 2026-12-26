@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from typing import Any, Mapping
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from ..kernel.actions import Action, Risk
+from ..kernel.errors import ExecutionError
 from ..kernel.evidence import normalise_http
 from ..kernel.facts import ArgSpec, FactPattern, FactType
 from ..kernel.verifiers import (
@@ -72,12 +74,49 @@ WEB_FACT_TYPES: tuple[FactType, ...] = (
     ),
     FactType(
         "web",
+        "missing_headers",
+        (ArgSpec("url", "url"), ArgSpec("names", "text")),
+        doc="Response omits recommended security headers (comma separated, sorted)",
+        severity="medium",
+    ),
+    FactType(
+        "web",
         "admin_flag",
         (ArgSpec("url", "url"), ArgSpec("value", "text")),
         doc="The lab's proof-of-access marker inside the admin area",
         severity="critical",
     ),
 )
+
+
+#: cookie name the lab issues for an authenticated session (see the lab web app);
+#: anything else a login endpoint hands back is not a session and is not kept
+_SESSION_COOKIE_PREFIX = "hex_session"
+
+#: recommended response headers checked by ``web.security_headers``
+RECOMMENDED_HEADERS = (
+    "content-security-policy",
+    "x-content-type-options",
+    "x-frame-options",
+    "referrer-policy",
+    "permissions-policy",
+    "strict-transport-security",  # https only
+)
+
+
+def missing_security_headers(headers: Mapping[str, str], url: str) -> list[str]:
+    """Which recommended headers are absent, sorted and deterministic.
+
+    HSTS is only expected over TLS, so plain-HTTP targets are not penalised for
+    omitting it (and a finding never claims otherwise).
+    """
+    present = {str(k).lower() for k in headers}
+    https = str(url).lower().startswith("https://")
+    return sorted(
+        name
+        for name in RECOMMENDED_HEADERS
+        if name not in present and (name != "strict-transport-security" or https)
+    )
 
 
 WEB_ACTIONS: tuple[Action, ...] = (
@@ -139,6 +178,19 @@ WEB_ACTIONS: tuple[Action, ...] = (
         tags=("disclosure", "pivot"),
     ),
     Action(
+        id="web.security_headers",
+        domain="web",
+        pack=PACK_ID,
+        summary="Fetch the page and record which security headers it omits",
+        preconditions=(FactPattern("web", "target", ("$url",)),),
+        effects=(FactPattern("web", "missing_headers", ("$url", "$names")),),
+        params=(ArgSpec("url", "url"),),
+        verifier="web.headers.proven",
+        risk=Risk.LOW,
+        cost=1.0,
+        tags=("recon", "hardening"),
+    ),
+    Action(
         id="web.admin_flag",
         domain="web",
         pack=PACK_ID,
@@ -169,7 +221,15 @@ class WebAdapter:
     def __init__(self, ctx: PackContext) -> None:
         self.ctx = ctx
         self.http = ctx.http
-        self.sessions: dict[str, str] = {}
+        # Sessions are adapter state, keyed by origin, and shared by every worker:
+        # the pool calls this adapter concurrently, so it is written under a lock
+        # and only a real session cookie may replace an existing one.  Storing any
+        # ``set-cookie`` at all would let the ``web.session_guess`` decoy (which the
+        # lab answers with a useless legacy cookie) clobber the session that
+        # ``web.login_bypass`` just earned - a race that silently turns a provable
+        # finding into an inconclusive one.
+        self._lock = threading.RLock()
+        self.sessions: dict[str, tuple[str, str]] = {}
 
     # -- plumbing ---------------------------------------------------------- #
 
@@ -180,6 +240,8 @@ class WebAdapter:
             return self._login(action_id, bindings)
         if action_id == "web.path_traversal":
             return self._traversal(bindings)
+        if action_id == "web.security_headers":
+            return self._security_headers(bindings)
         if action_id == "web.admin_flag":
             return self._admin_flag(bindings)
         raise ValueError(f"web pack cannot execute {action_id}")
@@ -250,11 +312,27 @@ class WebAdapter:
         return f"{parts.scheme}://{parts.netloc}/"
 
     def _cookie_header(self, base: str) -> dict[str, str]:
-        token = self.sessions.get(base)
+        with self._lock:
+            token = self.sessions.get(base)
         if token is None:
-            raise RuntimeError(f"no session for {base}; login must precede this action")
+            raise ExecutionError(
+                f"no session for {base}: the login this action depends on did not "
+                f"establish one (its precondition is a proven fact, but the endpoint "
+                f"granted no usable session cookie)"
+            )
         name, value = token
         return {"cookie": f"{name}={value}"}
+
+    def _remember_session(self, base: str, cookie: str) -> str:
+        """Record a *session* cookie; return the principal the endpoint named."""
+        name, _, rest = cookie.partition("=")
+        name = name.strip()
+        value = rest.split(";", 1)[0]
+        if not cookie or not name.startswith(_SESSION_COOKIE_PREFIX):
+            return ""
+        with self._lock:
+            self.sessions[base] = (name, value)
+        return name
 
     # -- actions ----------------------------------------------------------- #
 
@@ -266,6 +344,22 @@ class WebAdapter:
         return self._result(
             request, response, method="GET", url=url, body=None, headers=None,
             outputs={"title": title}, resp=resp,
+        )
+
+    def _security_headers(self, bindings: Mapping[str, str]) -> ActionResult:
+        url = bindings["url"]
+        request, response, _ = self._exchange("GET", url, action="security_headers")
+        missing = missing_security_headers(response.get("headers", {}), url)
+        return self._result(
+            request,
+            response,
+            method="GET",
+            url=url,
+            body=None,
+            headers=None,
+            outputs={"names": ",".join(missing) or "none"},
+            resp=None,
+            detail=f"{len(missing)} recommended header(s) missing",
         )
 
     def _login(self, action_id: str, bindings: Mapping[str, str]) -> ActionResult:
@@ -285,13 +379,14 @@ class WebAdapter:
         cookie = response.get("headers", {}).get("set-cookie", "")
         principal = ""
         if cookie:
-            name, _, rest = cookie.partition("=")
-            value = rest.split(";", 1)[0]
-            self.sessions[base] = (name.strip(), value)
+            # the endpoint names the principal whether or not the cookie it hands
+            # back is a real session; the verifier decides that, the adapter only
+            # reports what the response said
             try:
-                principal = str(json.loads(resp.text).get("user", ""))
+                principal = str(json.loads(resp.text).get("user", "") or "")
             except (ValueError, AttributeError):
                 principal = ""
+            self._remember_session(base, cookie)
         return self._result(
             request, response, method="POST" if body else "GET", url=target, body=body,
             headers=headers, outputs={"principal": principal}, resp=resp,
@@ -437,6 +532,37 @@ def _register_web_verifiers(registry: VerifierRegistry) -> None:
             evidence=evidence,
             success="a file outside the web root was disclosed, including a usable token",
             refuted="no file disclosure: the response is not the escaped config file",
+            replayed=ctx.replay_match,
+        )
+
+    @registry.register("web.headers.proven", version="1", kinds=["http_exchange"])
+    def _headers(evidence, ctx: ReplayContext) -> Verification:
+        """A header-omission claim: the capture must show the headers missing."""
+        args = observed_args(evidence, "web:missing_headers") or ["", ""]
+        url = args[0] if args else str(evidence.request.get("url", ""))
+        claimed = args[1] if len(args) > 1 else ""
+        captured = str(evidence.response.get("headers", {}))
+        computed = missing_security_headers(evidence.response.get("headers", {}), url)
+        checks = [
+            replay_check(ctx),
+            Check(
+                "claim_matches_capture",
+                (",".join(computed) or "none") == claimed,
+                f"captured response implies {computed or 'none'}",
+            ),
+            Check(
+                "not_nothing_missing",
+                bool(computed),
+                "the target really omits at least one recommended header",
+            ),
+        ]
+        return decide(
+            checks,
+            verifier_id="web.headers.proven",
+            verifier_version="1",
+            evidence=evidence,
+            success=f"missing headers reproduced: {captured}",
+            refuted="the target sends the recommended headers; nothing to report",
             replayed=ctx.replay_match,
         )
 

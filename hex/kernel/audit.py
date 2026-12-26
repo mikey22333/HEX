@@ -7,6 +7,7 @@ detectable with :meth:`AuditLog.verify`.  The store persists the same chain.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import Callable, Iterator
 
@@ -86,6 +87,9 @@ class AuditLog:
         self.clock = clock or SystemClock()
         self.sink = sink
         self._entries: list[AuditEntry] = []
+        # the pool appends from several threads; a broken chain would be worse
+        # than a slow audit log, so the whole append is serialised
+        self._lock = threading.RLock()
 
     def record(
         self,
@@ -96,6 +100,20 @@ class AuditLog:
         rule_id: str = "",
         detail: str = "",
         actor: str = "kernel",
+    ) -> AuditEntry:
+        with self._lock:
+            return self._record(kind=kind, subject=subject, decision=decision,
+                                rule_id=rule_id, detail=detail, actor=actor)
+
+    def _record(
+        self,
+        *,
+        kind: str,
+        subject: str,
+        decision: str,
+        rule_id: str,
+        detail: str,
+        actor: str,
     ) -> AuditEntry:
         entry = AuditEntry(
             seq=len(self._entries),
