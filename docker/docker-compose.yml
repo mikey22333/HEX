@@ -1,0 +1,79 @@
+name: hex
+
+# The lab services are vulnerable by design and publish on loopback only.
+# Never expose them beyond this compose network.
+
+services:
+  # Dashboard + JSON API. Starts the disposable lab in-process, so the
+  # "Run agent" buttons work without the standalone lab services below.
+  hex:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: hex-agent:0.1.0
+    command:
+      ["hex", "serve", "--host", "0.0.0.0", "--port", "8000", "--db", "/data/hex.db"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - hexdata:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status == 200 else 1)"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # Standalone lab: web target with a deliberate SQL-injection login bypass,
+  # an unnormalised file route and a decoy /legacy-login endpoint.
+  lab-web:
+    image: hex-agent:0.1.0
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: ["hex", "lab", "--only", "web", "--host", "0.0.0.0", "--web-port", "8080", "--mode", "modern"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    init: true
+
+  # Standalone lab: mock cloud control plane (HMAC-signed, S3/IAM-shaped).
+  lab-cloud:
+    image: hex-agent:0.1.0
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: ["hex", "lab", "--only", "cloud", "--host", "0.0.0.0", "--cloud-port", "8081"]
+    ports:
+      - "127.0.0.1:8081:8081"
+    init: true
+
+  # Standalone lab: line-oriented TCP service that leaks key material.
+  lab-netd:
+    image: hex-agent:0.1.0
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: ["hex", "lab", "--only", "netd", "--host", "0.0.0.0", "--tcp-port", "2222"]
+    ports:
+      - "127.0.0.1:2222:2222"
+    init: true
+
+  # Optional: a real S3/IAM surface for demos that need the genuine API shape.
+  # `hex` does not sign SigV4 yet, so this is for manual exploration, not for
+  # the cloud pack's verifiers.
+  localstack:
+    image: localstack/localstack:3.8
+    profiles: ["localstack"]
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      - SERVICES=s3,iam,sts
+      - DEBUG=0
+      - PERSISTENCE=0
+    volumes:
+      - localstack:/var/lib/localstack
+
+volumes:
+  hexdata:
+  localstack:

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}HEX · runs{% endblock %}
+{% block content %}
+<section class="hero">
+  <div>
+    <h1>Plans are symbolic. Findings carry proof.</h1>
+    <p class="lede">
+      HEX plans over typed preconditions and effects, executes through a default-deny policy engine,
+      and only accepts a fact once a code-owned verifier has proven it from replayable evidence.
+      A refuted claim never becomes a belief.
+    </p>
+  </div>
+  <div class="hero-stats">
+    <div class="stat"><span>{{ catalog.packs|length }}</span><small>capability packs</small></div>
+    <div class="stat"><span>{{ catalog.actions|length }}</span><small>typed actions</small></div>
+    <div class="stat"><span>{{ catalog.verifiers|length }}</span><small>code-owned verifiers</small></div>
+    <div class="stat"><span>{{ catalog.facts|length }}</span><small>registered facts</small></div>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Start a run</h2>
+    {% if lab_ready %}
+    <form method="post" action="/runs" class="stack">
+      <label for="scenario_id">Scenario</label>
+      <select id="scenario_id" name="scenario_id">
+        {% for s in scenarios %}
+        <option value="{{ s.id }}">{{ s.name }}</option>
+        {% endfor %}
+      </select>
+      <p class="muted small">
+        Runs execute synchronously against the in-process lab (three disposable services on loopback);
+        this takes well under a second.
+      </p>
+      <button type="submit">Run agent</button>
+    </form>
+    {% else %}
+    <p class="warn">Lab unavailable: {{ lab_error or "not started" }}</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Latest benchmark</h2>
+    {% if bench %}
+    {% set s = bench.summary %}
+    <div class="metric-grid">
+      <div class="metric"><strong>{{ "%.3f"|format(s.precision) }}</strong><small>precision</small></div>
+      <div class="metric"><strong>{{ "%.3f"|format(s.false_positive_rate) }}</strong><small>false-positive rate</small></div>
+      <div class="metric"><strong>{{ "%.3f"|format(s.completion) }}</strong><small>completion</small></div>
+      <div class="metric"><strong>{{ "%.3f"|format(s.reproducibility) }}</strong><small>reproducibility</small></div>
+    </div>
+    <p class="muted small">Generated {{ bench.created_at }} · {{ bench.repeats }} repeat(s) per scenario ·
+      {{ s.total_steps }} steps · {{ s.total_evidence }} evidence objects</p>
+    <a class="button" href="/bench">Open report</a>
+    {% else %}
+    <p class="muted">No benchmark yet.</p>
+    <form method="post" action="/bench"><button type="submit">Run benchmark (2 repeats)</button></form>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Runs</h2>
+  {% if runs %}
+  <table>
+    <thead><tr><th>run</th><th>status</th><th>goal</th><th>proven</th><th>refuted</th><th>evidence</th><th>started</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr>
+        <td><a href="/runs/{{ r.run_id }}">{{ r.run_id }}</a></td>
+        <td><span class="pill {{ r.status }}">{{ r.status }}</span></td>
+        <td class="mono small">{{ r.goal|redact }}</td>
+        <td>{{ r.counts.get("proven", 0) }}</td>
+        <td>{{ r.counts.get("refuted", 0) }}</td>
+        <td>{{ r.counts.get("evidence", 0) }}</td>
+        <td class="muted small">{{ r.started_at }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No runs yet — start one above.</p>
+  {% endif %}
+</section>
+{% endblock %}

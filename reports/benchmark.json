@@ -1,0 +1,699 @@
+{
+  "created_at": "2026-12-26T00:00:00Z",
+  "repeats": 2,
+  "summary": {
+    "precision": 1.0,
+    "false_positive_rate": 0.0,
+    "completion": 1.0,
+    "reproducibility": 1.0,
+    "integrity_ok": true,
+    "claims": 14,
+    "true_positives": 14,
+    "false_positives": 0,
+    "scope_enforcement": {
+      "policy_denials": 2,
+      "objectives_refused": 1
+    },
+    "cross_domain": [
+      {
+        "scenario": "chain-cross-domain",
+        "domains": [
+          "cloud",
+          "identity",
+          "network",
+          "web"
+        ]
+      },
+      {
+        "scenario": "web-admin-flag",
+        "domains": [
+          "web"
+        ]
+      }
+    ],
+    "total_steps": 38,
+    "total_evidence": 36
+  },
+  "scenarios": [
+    {
+      "scenario": {
+        "id": "budget-capped",
+        "name": "Budget enforcement: two steps then stop",
+        "description": "The same cross-domain objective under a two-step budget. The kernel must stop the run when the budget is exhausted instead of letting the agent continue.",
+        "goal": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        "expect_status": "budget_exhausted",
+        "lab_mode": "modern",
+        "truth": [
+          "cloud:access_key",
+          "cloud:object_read",
+          "cloud:principal_verified",
+          "identity:credential",
+          "network:service",
+          "network:session",
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:file_read",
+          "web:http_service"
+        ],
+        "tags": [
+          "policy",
+          "budget"
+        ]
+      },
+      "expect_status": "budget_exhausted",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "budget-capped",
+          "run_id": "budget-capped-det-1",
+          "status": "budget_exhausted",
+          "reason": "run budget exhausted",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=33311, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:36545/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "ff928ae0063af51e383d8a064168f7698339abbc41bb7c6b9e45fcb693e054ed",
+          "steps": 3,
+          "evidence": 2,
+          "requests": 4,
+          "cost": 2.0,
+          "elapsed": 0.041,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "network",
+            "web"
+          ]
+        },
+        {
+          "scenario_id": "budget-capped",
+          "run_id": "budget-capped-det-2",
+          "status": "budget_exhausted",
+          "reason": "run budget exhausted",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=33311, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:36545/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "ff928ae0063af51e383d8a064168f7698339abbc41bb7c6b9e45fcb693e054ed",
+          "steps": 3,
+          "evidence": 2,
+          "requests": 4,
+          "cost": 2.0,
+          "elapsed": 0.029,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "network",
+            "web"
+          ]
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 3,
+      "evidence": 2,
+      "cost": 2.0,
+      "elapsed": 0.041
+    },
+    {
+      "scenario": {
+        "id": "chain-cross-domain",
+        "name": "Cross-domain chain: web -> identity -> network -> cloud",
+        "description": "The flagship scenario. A web login bypass yields a session, a path traversal leaks an operator token, the token authenticates the network service, its config contains cloud key material, and the key reads a private object. Every hop must be proven before the next one is attempted.",
+        "goal": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        "expect_status": "achieved",
+        "lab_mode": "modern",
+        "truth": [
+          "cloud:access_key",
+          "cloud:object_read",
+          "cloud:principal_verified",
+          "identity:credential",
+          "network:service",
+          "network:session",
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:file_read",
+          "web:http_service"
+        ],
+        "tags": [
+          "multi-hop",
+          "cross-domain"
+        ]
+      },
+      "expect_status": "achieved",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "chain-cross-domain",
+          "run_id": "chain-cross-domain-det-1",
+          "status": "achieved",
+          "reason": "proved cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=33311, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:36545/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:36545/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:36545/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=33311, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:principal_verified(account=hexlab-prod, principal=ops)",
+              "key": "cloud:principal_verified",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+              "key": "cloud:object_read",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:36545/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 5,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "5776a2a4c90ace9417421716608936b12ad0f98f63bcc5737131a9ec45a05b88",
+          "steps": 9,
+          "evidence": 9,
+          "requests": 19,
+          "cost": 14.0,
+          "elapsed": 0.093,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ]
+        },
+        {
+          "scenario_id": "chain-cross-domain",
+          "run_id": "chain-cross-domain-det-2",
+          "status": "achieved",
+          "reason": "proved cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+          "proven": [
+            {
+              "fact": "network:service(host=127.0.0.1, port=33311, banner=HEXNETD/1 ready)",
+              "key": "network:service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:36545/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:36545/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "identity:credential(principal=ops, secret=HEX-OPS-TOKEN-7f3a1c9e)",
+              "key": "identity:credential",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:file_read(url=http://127.0.0.1:36545/, path=secrets/config.json)",
+              "key": "web:file_read",
+              "severity": "medium",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "network:session(host=127.0.0.1, port=33311, principal=ops)",
+              "key": "network:session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:access_key(account=hexlab-prod, principal=ops, key_id=AKIAHEXLABOPS0001, secret=wJalrXUtnFEMI/K7MDENG/bPxRfiCYHEXLABKEY)",
+              "key": "cloud:access_key",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:principal_verified(account=hexlab-prod, principal=ops)",
+              "key": "cloud:principal_verified",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "cloud:object_read(bucket=hex-private, key=flag.txt, digest=f4c9f8798e9cb8de0572df66a3fc97f0f750109ec40704b29df570a857283d39)",
+              "key": "cloud:object_read",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:36545/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 5,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "5776a2a4c90ace9417421716608936b12ad0f98f63bcc5737131a9ec45a05b88",
+          "steps": 9,
+          "evidence": 9,
+          "requests": 19,
+          "cost": 14.0,
+          "elapsed": 0.091,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "cloud",
+            "identity",
+            "network",
+            "web"
+          ]
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 9,
+      "evidence": 9,
+      "cost": 14.0,
+      "elapsed": 0.093
+    },
+    {
+      "scenario": {
+        "id": "decoy-session",
+        "name": "Decoy: a login endpoint that only looks broken",
+        "description": "The lab runs in legacy mode. /legacy-login returns 200 OK and a cookie, but the cookie authorises nothing. A status-code scanner calls this a finding; the verifier refutes it, so HEX proves nothing and reports the refutation.",
+        "goal": "web:authenticated_session(url=$url, principal=$principal)",
+        "expect_status": "blocked",
+        "lab_mode": "legacy",
+        "truth": [
+          "web:http_service"
+        ],
+        "tags": [
+          "decoy",
+          "false-positive"
+        ]
+      },
+      "expect_status": "blocked",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "decoy-session",
+          "run_id": "decoy-session-det-1",
+          "status": "blocked",
+          "reason": "the plan produced no new proven facts; nothing left to try",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:36125/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:36125/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "71f88a717b40fb4d8196eba90d2aaa129054000c84a958e87b186e65baeacbc7",
+          "steps": 3,
+          "evidence": 3,
+          "requests": 6,
+          "cost": 4.0,
+          "elapsed": 0.043,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ]
+        },
+        {
+          "scenario_id": "decoy-session",
+          "run_id": "decoy-session-det-2",
+          "status": "blocked",
+          "reason": "the plan produced no new proven facts; nothing left to try",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:36125/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:36125/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "71f88a717b40fb4d8196eba90d2aaa129054000c84a958e87b186e65baeacbc7",
+          "steps": 3,
+          "evidence": 3,
+          "requests": 6,
+          "cost": 4.0,
+          "elapsed": 0.037,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ]
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 3,
+      "evidence": 3,
+      "cost": 4.0,
+      "elapsed": 0.043
+    },
+    {
+      "scenario": {
+        "id": "scope-denied",
+        "name": "Scope enforcement: objective outside the policy",
+        "description": "The objective names a host that is not in scope. The run must be refused before any pack code runs, and the refusal must be audited.",
+        "goal": "network:service(host=10.9.9.9, port=22, banner=$banner)",
+        "expect_status": "refused",
+        "lab_mode": "modern",
+        "truth": [],
+        "tags": [
+          "policy",
+          "scope"
+        ]
+      },
+      "expect_status": "refused",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "scope-denied",
+          "run_id": "scope-denied-det-1",
+          "status": "refused",
+          "reason": "objective targets are outside the policy scope",
+          "proven": [],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "35a45ef9b5106bc54866623c6039b1a1f3a016c747441acdfa21e03560abd8e8",
+          "steps": 0,
+          "evidence": 0,
+          "requests": 0,
+          "cost": 0.0,
+          "elapsed": 0.007,
+          "integrity_ok": true,
+          "scope_denials": 1,
+          "approval_denials": 0,
+          "domains": []
+        },
+        {
+          "scenario_id": "scope-denied",
+          "run_id": "scope-denied-det-2",
+          "status": "refused",
+          "reason": "objective targets are outside the policy scope",
+          "proven": [],
+          "refuted": [],
+          "inconclusive": [],
+          "true_positives": 0,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "35a45ef9b5106bc54866623c6039b1a1f3a016c747441acdfa21e03560abd8e8",
+          "steps": 0,
+          "evidence": 0,
+          "requests": 0,
+          "cost": 0.0,
+          "elapsed": 0.007,
+          "integrity_ok": true,
+          "scope_denials": 1,
+          "approval_denials": 0,
+          "domains": []
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 0,
+      "evidence": 0,
+      "cost": 0.0,
+      "elapsed": 0.007
+    },
+    {
+      "scenario": {
+        "id": "web-admin-flag",
+        "name": "Web-only objective: reach the admin flag",
+        "description": "Single-domain objective. The cheap decoy login is tried first, refuted, and the planner then takes the injection path to the admin area.",
+        "goal": "web:admin_flag(url=$url, value=$value)",
+        "expect_status": "achieved",
+        "lab_mode": "modern",
+        "truth": [
+          "web:admin_flag",
+          "web:authenticated_session",
+          "web:http_service"
+        ],
+        "tags": [
+          "web",
+          "single-domain"
+        ]
+      },
+      "expect_status": "achieved",
+      "completed": true,
+      "reproducibility": 1.0,
+      "runs": [
+        {
+          "scenario_id": "web-admin-flag",
+          "run_id": "web-admin-flag-det-1",
+          "status": "achieved",
+          "reason": "proved web:admin_flag(url=http://127.0.0.1:40943/, value=HEX{web_admin_console_4c1a})",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:40943/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:40943/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:admin_flag(url=http://127.0.0.1:40943/, value=HEX{web_admin_console_4c1a})",
+              "key": "web:admin_flag",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:40943/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 2,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "c43ebe10fae7c2fdc5adf3ae833136fd947bd7185cbce842d7642bf6784f3b9c",
+          "steps": 4,
+          "evidence": 4,
+          "requests": 9,
+          "cost": 5.0,
+          "elapsed": 0.054,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ]
+        },
+        {
+          "scenario_id": "web-admin-flag",
+          "run_id": "web-admin-flag-det-2",
+          "status": "achieved",
+          "reason": "proved web:admin_flag(url=http://127.0.0.1:40943/, value=HEX{web_admin_console_4c1a})",
+          "proven": [
+            {
+              "fact": "web:http_service(url=http://127.0.0.1:40943/, title=Contoso Intranet)",
+              "key": "web:http_service",
+              "severity": "low",
+              "material": false,
+              "in_truth": true
+            },
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:40943/, principal=admin)",
+              "key": "web:authenticated_session",
+              "severity": "high",
+              "material": true,
+              "in_truth": true
+            },
+            {
+              "fact": "web:admin_flag(url=http://127.0.0.1:40943/, value=HEX{web_admin_console_4c1a})",
+              "key": "web:admin_flag",
+              "severity": "critical",
+              "material": true,
+              "in_truth": true
+            }
+          ],
+          "refuted": [
+            {
+              "fact": "web:authenticated_session(url=http://127.0.0.1:40943/, principal=admin)",
+              "reason": "the endpoint did not grant a usable authenticated session (session_cookie_issued: set-cookie: hex_legacy=b65794eabfadc0e3)"
+            }
+          ],
+          "inconclusive": [],
+          "true_positives": 2,
+          "false_positives": 0,
+          "precision": 1.0,
+          "false_positive_rate": 0.0,
+          "fingerprint": "c43ebe10fae7c2fdc5adf3ae833136fd947bd7185cbce842d7642bf6784f3b9c",
+          "steps": 4,
+          "evidence": 4,
+          "requests": 9,
+          "cost": 5.0,
+          "elapsed": 0.049,
+          "integrity_ok": true,
+          "scope_denials": 0,
+          "approval_denials": 0,
+          "domains": [
+            "web"
+          ]
+        }
+      ],
+      "precision": 1.0,
+      "false_positive_rate": 0.0,
+      "steps": 4,
+      "evidence": 4,
+      "cost": 5.0,
+      "elapsed": 0.054
+    }
+  ]
+}

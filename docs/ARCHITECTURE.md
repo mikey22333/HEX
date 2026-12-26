@@ -1,0 +1,265 @@
+# Architecture
+
+This document describes what each kernel component guarantees, how data flows
+between them, and where each guarantee is enforced in code. It is written for
+someone extending HEX (see `PACK_SDK.md`) or reviewing it.
+
+---
+
+## 1. Data flow
+
+```
+operator: goal pattern + initial facts
+   │
+   ├─ preflight: are the objective's targets in scope?            engine.Agent._preflight
+   │     no  → status "refused", audited, nothing executed
+   │
+   ▼
+planner.plan(goal, facts)                                          planner.Planner.plan
+   │        regression search over typed preconditions/effects
+   │        returns a dependency-closed, topologically ordered plan
+   ▼
+for each step in plan:
+   ├─ resolve parameters from previously proven facts             engine.Agent._resolve_bindings
+   ├─ policy.check_step(scope, approvals, budgets)                policy.PolicyEngine.check_step
+   │      deny → step recorded as denied, plan continues/replans
+   ├─ adapter.execute(action, bindings)                           packs.*.Adapter
+   │      → typed result: request, response, replay spec, outputs
+   ├─ evidence = Evidence(...) with predecessor hash              evidence.Evidence
+   ├─ verifiers.verify(evidence, replay context)                  verifiers.VerifierRegistry
+   │      PROVEN        → facts added to world state, findings recorded
+   │      REFUTED       → finding recorded, nothing added, plan aborted, instance retired
+   │      INCONCLUSIVE  → finding recorded, nothing added
+   └─ store: evidence, verification, step, findings, audit
+   │
+   ▼
+if goal proven → "achieved" | no plan → "no_plan"/"blocked" | budget → "budget_exhausted"
+   → RunResult with findings, evidence chain, audit chain, fingerprint
+```
+
+---
+
+## 2. Typed facts
+
+`hex/kernel/facts.py`
+
+A fact is `domain:predicate(arg, arg, ...)` where every argument has a declared
+kind (`host`, `url`, `port`, `secret`, `principal`, `account`, `bucket`, `key`,
+`path`, `text`). The registry validates arity and each argument on construction,
+canonicalises hosts, rejects control characters, and is closed: an unregistered
+predicate is an error, not a string that flows onward.
+
+Patterns are facts whose arguments may be variables (`$name`). The planner
+searches over patterns; unification (`unify_fact`, `unify_patterns`) is the only
+way bindings are created. There are no compound terms, so substitutions are flat
+maps with a cycle guard — enough for STRIPS-style planning, and easy to audit.
+
+Two encodings exist deliberately:
+
+* `Fact.render(registry)` — human view, `domain:predicate(argname=value, ...)`;
+* `encode_fact(fact)` — canonical JSON stored inside evidence, so verifiers can
+  recover arguments without a registry and without ambiguity.
+
+---
+
+## 3. Actions and the pack contract
+
+`hex/kernel/actions.py`, `hex/packs/base.py`
+
+An action declares preconditions, effects, parameters, a verifier id, a risk
+level, a cost and the variables the adapter must return (`outputs`, inferred
+when not stated). Loading enforces:
+
+1. all patterns are registered and correctly typed;
+2. every parameter appears in a precondition (otherwise the planner could never
+   ground it from a fact);
+3. every effect variable is bound by a parameter, a precondition, or a declared
+   output — so a plan can never contain a step whose produced facts are
+   undefined;
+4. declared outputs are effect variables;
+5. the action's pack owns it and its domain is in the pack's manifest;
+6. the verifier id exists in the code-owned registry — *no proof, no fact* starts
+   here, at load time.
+
+Violations are `PackError`s: a pack is rejected whole rather than partially
+loaded.
+
+---
+
+## 4. Planner
+
+`hex/kernel/planner.py`
+
+Regression search with unification:
+
+* `achieve(goal)` succeeds immediately if a known fact unifies with the goal;
+* otherwise each action whose effect unifies with the goal is a candidate, and
+  its preconditions are discharged recursively;
+* the search carries a trail of instance keys to prevent repeating an action
+  with the same bindings, and a `achieved` set so one discovery can discharge
+  several sibling preconditions without being re-planned;
+* candidates are ordered by `(cost, id)`, so search order — and therefore the
+  plan — is deterministic;
+* depth, step and expansion budgets bound the search; exhaustion is reported as
+  `search budget exhausted`, not as "no plan exists";
+* an `avoid` set retires refuted instances (action id + known target values).
+
+The result is dependency-closed by construction: a step is appended only after
+all the nodes that discharge its preconditions, so creation order is already a
+topological order. Each `PlanStep` records `deps`, the effects it will produce,
+and the mapping from canonical variables back to declared names.
+
+### Runtime binding
+
+Two different needs:
+
+* **plan time** — which action instances to run, in what order, and which node
+  discharges each precondition;
+* **run time** — the concrete value of `$secret` for a step whose provider has
+  just executed.
+
+`PlanStep.var_names` maps each canonical variable (after substitution) back to
+the name the action declared. The executor unifies each dependency step's
+declared effects with the facts that step actually produced, producing an
+environment; anything still symbolic is an *unbound parameter*, and the policy
+engine denies the step. Adapters never invent values: they either receive a
+binding or report an output the schema declared.
+
+---
+
+## 5. Evidence
+
+`hex/kernel/evidence.py`
+
+```python
+Evidence(
+    run_id, seq, step_index, plan_node, pack, domain, action_id, verifier,
+    kind,                     # http_exchange | tcp_session | cloud_api_call | pack-defined
+    request, response, replay,
+    observed_facts,           # canonical JSON encodings of the claimed facts
+    captured_at, nonce, predecessor, sha256,
+)
+```
+
+* **Hashing** is over canonical JSON (sorted keys, no whitespace) of everything
+  except the hash itself. `run_id` is excluded: the hash identifies the
+  interaction, so two runs of one scenario can be compared. `evidence_id` is
+  `sha256(run_id ‖ hash)` — scoped to the run, unique in the store.
+* **Chaining**: `predecessor` is the previous evidence hash in the run;
+  `verify_chain` reports sequence gaps, broken links and hash mismatches.
+* **Replayability**: `replay` is an opaque, pack-interpreted specification
+  (method/url/headers/body for HTTP, host/port/payload/terminator for TCP) that
+  re-executes the interaction. Adapters normalise responses deterministically
+  (selected headers only, body digest plus a bounded excerpt) and clear client
+  cookie state per request, so replay is byte-identical.
+* **Redaction**: credentials are masked in the UI and API by key hints, never
+  before hashing.
+
+---
+
+## 6. Verifier registry
+
+`hex/kernel/verifiers.py`
+
+The registry holds verifiers registered by kernel or pack code, each with a
+stable id, a version and the evidence kinds it accepts. `verify()` never raises
+and fails closed:
+
+| situation | verdict |
+| --- | --- |
+| no verifier with that id | INCONCLUSIVE |
+| verifier does not accept the evidence kind | INCONCLUSIVE |
+| verifier raises | INCONCLUSIVE |
+| verification blocked by policy during a replay probe | INCONCLUSIVE |
+| verifier says PROVEN but no facts are attached | INCONCLUSIVE |
+| verifier says PROVEN but replay did not reproduce the capture (`require_replay`) | INCONCLUSIVE |
+| a semantic check failed | REFUTED |
+| everything held | PROVEN |
+
+Verifiers may do more than compare bytes. `web.session.proven` replays the login,
+then uses the issued cookie against `/admin`; that extra policy-checked request
+is what refutes the lab's decoy endpoint. `ReplayContext.probe()` runs every
+follow-up through the policy engine, so a verifier cannot widen scope.
+
+---
+
+## 7. Policy engine
+
+`hex/kernel/policy.py`
+
+Policy is a pydantic document (JSON or TOML). Defaults are paranoid: empty scope
+means nothing is allowed, `default_effect` is `deny`, and `'*'` is rejected as a
+host pattern.
+
+* **Scope** — hosts as exact names, CIDRs or `*.suffix`; URL prefixes; ports;
+  cloud accounts; deny lists that win over allow rules; optional
+  `deny_public_internet`. Targets come from action parameters by *kind*, so every
+  URL, host, port and account an action could touch is checked, not just the
+  first.
+* **Approvals** — actions whose risk is in `require_for_risk` need a gate:
+  `AllowlistGate` (operator pre-approvals, the default), `AutoApproveGate`
+  (unattended runs; still audited) or `DenyApprovalsGate`.
+* **Budgets** — steps, cost units, requests, wall clock and replans, enforced by
+  the kernel (`BudgetTracker`) with a monotonic clock, and failing closed with
+  `BudgetExhausted`.
+* **Audit** — every decision, execution, verification and pack load is an
+  append-only entry whose hash covers the previous entry. `AuditLog.verify()`
+  and the store's `integrity()` re-derive the chain.
+
+---
+
+## 8. Engine loop
+
+`hex/kernel/engine.py`
+
+```
+preflight → loop:
+    plan(goal, facts, avoid)
+    execute steps in order:
+        bind → policy → budget → execute → evidence → verify → record
+        PROVEN  : add facts, record findings, continue
+        REFUTED : record, retire instance, abort plan  (the premise is false)
+        INCONCLUSIVE / denied / failed : record, continue
+    goal met?              → achieved
+    no new information?    → blocked
+    iteration/budget cap?  → blocked / budget_exhausted
+```
+
+Aborting on refutation matters: the rest of the plan was justified by a claim
+that has just been disproved, so continuing would stack invalid steps. Replanning
+from the proven facts finds the alternative path (in the lab: the injection login
+after the decoy is refuted).
+
+`run_open_ended()` is the only place a model is used: `perceive(brief)` turns text
+into typed targets and `propose_goals()` suggests goal patterns from the registry.
+Planning, execution and verdicts stay in the kernel.
+
+---
+
+## 9. Reproducibility
+
+Two runs of the same scenario produce identical evidence hashes when:
+
+* the clock is frozen (`FrozenClock`, used automatically when `deterministic=True`);
+* nonces are derived from `(seed, seq)` instead of `secrets.token_hex`;
+* the lab is deterministic (fixed tokens, deterministic session derivation, no
+  timestamps in bodies);
+* adapters avoid hidden state (cookie jars cleared per request).
+
+Then `RunResult.fingerprint = sha256(chain of evidence hashes)` is a like-for-like
+comparison, and the benchmark's reproducibility metric is exact rather than fuzzy.
+Live runs use `SystemClock` and random nonces, which keeps them honest but makes
+fingerprints differ — by design.
+
+---
+
+## 10. Persistence and API
+
+`hex/store.py` keeps runs, plans, steps, evidence, findings, audit entries and
+benchmark reports in SQLite. Evidence rows store the hash computed at capture
+time; `Store.integrity(run_id)` rebuilds the objects and recomputes — editing a row
+breaks the chain, which is what an auditor wants to see demonstrated.
+
+`hex/api/app.py` serves a Jinja2 + HTMX dashboard plus a JSON API. It renders what
+the kernel recorded and cannot change verdicts, evidence or scope. Live runs are
+started from the dashboard against an in-process lab.

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}HEX{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://unpkg.com/htmx.org@1.9.12" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">
+    <span class="brand-mark">HEX</span>
+    <span class="brand-sub">proof-first autonomous pentesting</span>
+  </a>
+  <nav>
+    <a href="/">Runs</a>
+    <a href="/bench">Benchmark</a>
+    <a href="/catalog">Catalog</a>
+    <a href="/policy">Policy</a>
+    <a href="/api/docs">API</a>
+  </nav>
+  <div class="status-dot {% if lab_ready %}ok{% else %}warn{% endif %}"
+       title="{% if lab_ready %}lab running{% else %}{{ lab_error or 'lab not started' }}{% endif %}">
+    {{ "lab up" if lab_ready else "lab down" }}
+  </div>
+</header>
+
+<main>
+  {% block content %}{% endblock %}
+</main>
+
+<footer>
+  <span>HEX · evidence-bound findings only · every action audited</span>
+  <span class="muted">store: {{ stats.runs }} runs · {{ stats.findings }} findings · {{ stats.evidence }} evidence</span>
+</footer>
+</body>
+</html>

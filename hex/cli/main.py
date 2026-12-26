@@ -1,0 +1,386 @@
+"""HEX command line interface.
+
+    hex catalog                      # facts, actions, verifiers, packs
+    hex plan --goal ... --fact ...   # symbolic plan only, nothing executed
+    hex run --scenario chain-cross-domain
+    hex bench --repeats 2            # the six measured properties
+    hex verify --run-id RUN          # re-check evidence + audit chains
+    hex policy --file policy.json --check-url http://127.0.0.1:8080/
+    hex serve                        # dashboard on http://127.0.0.1:8000
+    hex lab                          # the disposable lab services, standalone
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Sequence
+
+from ..bench.harness import BenchReport, run_bench
+from ..bench.scenarios import SCENARIOS, get_scenario, scenario_ids
+from ..kernel.engine import Objective, RunResult
+from ..kernel.policy import Policy
+from ..lab.harness import Lab
+from ..runtime import Runtime
+from ..store import Store
+
+__all__ = ["main"]
+
+
+# --------------------------------------------------------------------------- #
+# helpers
+# --------------------------------------------------------------------------- #
+
+
+def _print_table(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> None:
+    widths = [len(h) for h in headers]
+    cells = [[str(c) for c in row] for row in rows]
+    for row in cells:
+        for i, cell in enumerate(row):
+            widths[i] = max(widths[i], len(cell))
+    print("  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)))
+    print("  ".join("-" * w for w in widths))
+    for row in cells:
+        print("  ".join(cell.ljust(widths[i]) for i, cell in enumerate(row)))
+
+
+def _policy_from_args(args: argparse.Namespace) -> Policy:
+    if getattr(args, "policy", None):
+        return Policy.from_file(args.policy)
+    hosts = list(args.allow_host or [])
+    accounts = list(args.allow_account or [])
+    if not hosts and not accounts:
+        hosts = ["127.0.0.0/8"]
+    return Policy(
+        name="cli",
+        scope={"hosts": hosts, "cloud_accounts": accounts, "ports": list(args.allow_port or [])},
+    )
+
+
+def _run_result_json(result: RunResult, registry) -> dict:
+    return result.to_dict(reveal=True, registry=registry)
+
+
+# --------------------------------------------------------------------------- #
+# commands
+# --------------------------------------------------------------------------- #
+
+
+def cmd_catalog(args: argparse.Namespace) -> int:
+    catalog = Runtime().catalog()
+    if args.json:
+        print(json.dumps(catalog, indent=2))
+        return 0
+    print("Capability packs")
+    for pack in catalog["packs"]:
+        print(f"  {pack['id']:<9} v{pack['version']}  domains={','.join(pack['domains'])}")
+        print(f"            {pack['description']}")
+    print("\nActions")
+    _print_table(
+        ["action", "domain", "risk", "cost", "verifier"],
+        [[a["id"], a["domain"], a["risk"], a["cost"], a["verifier"]] for a in catalog["actions"]],
+    )
+    print("\nVerifiers")
+    _print_table(["verifier", "version", "kinds"], [[v["id"], v["version"], ",".join(v["kinds"])] for v in catalog["verifiers"]])
+    print(f"\n{len(catalog['facts'])} registered facts")
+    return 0
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    policy = _policy_from_args(args)
+    runtime = Runtime(policy=policy)
+    agent = runtime.agent(policy=policy)
+    initial = [agent.registry.parse(f) for f in (args.fact or [])]
+    objective = Objective.build(args.goal, initial, registry=agent.registry, name="cli-plan")
+    plan = agent.planner.plan(
+        objective.goal,
+        objective.initial,
+        max_depth=args.depth,
+        avoid=frozenset(),
+    )
+    if args.json:
+        print(json.dumps(plan.to_dict(agent.registry), indent=2))
+        return 0 if plan else 1
+    if not plan:
+        print(f"no plan: {plan.reason}", file=sys.stderr)
+        return 1
+    print(f"goal: {objective.goal.render(agent.registry)}")
+    print(f"cost: {plan.cost}  steps: {len(plan.steps)}  domains: {' -> '.join(plan.domains)}")
+    _print_table(
+        ["#", "action", "domain", "risk", "bindings", "effects", "deps"],
+        [
+            [
+                step.index,
+                step.action_id,
+                step.domain,
+                step.risk.value,
+                ", ".join(f"{k}={v}" for k, v in step.bindings.items()),
+                " | ".join(e.render(agent.registry) for e in step.effects),
+                ",".join(step.deps) or "-",
+            ]
+            for step in plan.steps
+        ],
+    )
+    if args.dot:
+        print()
+        print(plan.to_dot(agent.registry))
+    return 0
+
+
+def cmd_scenarios(args: argparse.Namespace) -> int:
+    if args.json:
+        print(json.dumps([SCENARIOS[s].to_dict() for s in scenario_ids()], indent=2))
+        return 0
+    for scenario_id in scenario_ids():
+        scenario = SCENARIOS[scenario_id]
+        print(f"{scenario.id}\n  {scenario.name}\n  goal: {scenario.goal}")
+        print(f"  expects: {scenario.expect_status}   lab mode: {scenario.lab_mode}\n")
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    store = Store(args.db) if args.db else None
+    lab = Lab().start()
+    try:
+        if args.scenario:
+            scenario = get_scenario(args.scenario)
+            policy = scenario.policy
+            agent = Runtime(policy=policy, store=store).agent(policy=policy, deterministic=False)
+            initial = scenario.initial(agent.registry, lab.targets.facts(agent.registry))
+            objective = Objective.build(
+                scenario.goal, initial, registry=agent.registry, name=scenario.name
+            )
+        else:
+            if not args.goal:
+                print("need --scenario or --goal", file=sys.stderr)
+                return 2
+            policy = _policy_from_args(args)
+            agent = Runtime(policy=policy, store=store).agent(policy=policy, deterministic=False)
+            facts = list(lab.targets.facts(agent.registry))
+            for text in args.fact or []:
+                facts.append(agent.registry.parse(text))
+            objective = Objective.build(
+                args.goal, facts, registry=agent.registry, name="cli"
+            )
+        result = agent.run(objective)
+    finally:
+        lab.stop()
+
+    if args.json:
+        print(json.dumps(_run_result_json(result, agent.registry), indent=2))
+    else:
+        print(f"run      {result.run_id}")
+        print(f"status   {result.status}  ({result.reason})")
+        print(f"plan     {len(result.plan.steps) if result.plan else 0} steps, domains "
+              f"{' -> '.join(result.plan.domains) if result.plan else '-'}")
+        print(f"budget   {result.budget['steps']} steps, {result.budget['requests']} requests, "
+              f"{result.budget['cost']:.2f} cost units")
+        print()
+        _print_table(
+            ["#", "action", "status", "verdict", "note"],
+            [
+                [s.index, s.action_id, s.status, s.verdict or "-", s.reason[:70]]
+                for s in result.steps
+            ],
+        )
+        print("\nfindings")
+        for finding in result.findings:
+            mark = {"proven": "+", "refuted": "-", "inconclusive": "?"}.get(finding.verdict, " ")
+            print(f"  [{mark}] {finding.verdict:<12} {finding.fact}")
+            if finding.verdict != "proven":
+                print(f"        {finding.reason}")
+        integrity = result.integrity()
+        print(
+            f"\nevidence chain {'ok' if integrity['evidence_chain_ok'] else 'BROKEN'} · "
+            f"audit chain {'ok' if integrity['audit_chain_ok'] else 'BROKEN'} · "
+            f"fingerprint {result.fingerprint[:16]}"
+        )
+        if store is not None:
+            print(f"stored in {args.db} (dashboard: hex serve --db {args.db})")
+    return 0 if result.status in {"achieved", "blocked", "refused", "budget_exhausted"} else 1
+
+
+def cmd_bench(args: argparse.Namespace) -> int:
+    store = Store(args.db) if args.db else None
+    scenarios = args.scenarios.split(",") if args.scenarios else None
+    report: BenchReport = run_bench(
+        scenarios,
+        repeats=args.repeats,
+        store=store,
+        deterministic=not args.live,
+        created_at=args.created_at or "",
+    )
+    markdown = report.to_markdown()
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(markdown, encoding="utf-8")
+        json_path = out.with_suffix(".json")
+        json_path.write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2))
+    else:
+        print(markdown)
+        if args.out:
+            print(f"\nwritten to {args.out} and {Path(args.out).with_suffix('.json')}")
+    return 0
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    store = Store(args.db)
+    report = store.integrity(args.run_id)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"run {args.run_id}")
+        print(f"  evidence chain: {'ok' if report['evidence_chain_ok'] else 'BROKEN'} "
+              f"({report['evidence_count']} objects)")
+        print(f"  audit chain:    {'ok' if report['audit_chain_ok'] else 'BROKEN'} "
+              f"({report['audit_count']} entries)")
+        for problem in report["evidence_problems"] + report["audit_problems"]:
+            print(f"  ! {problem}")
+    return 0 if report["evidence_chain_ok"] and report["audit_chain_ok"] else 1
+
+
+def cmd_policy(args: argparse.Namespace) -> int:
+    policy = Policy.from_file(args.file) if args.file else _policy_from_args(args)
+    if args.json or not args.check:
+        print(policy.to_json())
+        return 0
+    runtime = Runtime(policy=policy)
+    engine = runtime.agent(policy=policy).policy_engine
+    decision = engine.check_targets([{"kind": "url", "value": args.check}], action="cli-policy")
+    print(f"{'ALLOW' if decision.allowed else 'DENY '} {args.check}  ({decision.rule_id}: {decision.reason})")
+    return 0 if decision.allowed else 1
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from ..api.app import create_app
+
+    app = create_app(db_path=args.db)
+    uvicorn.run(app, host=args.host, port=args.port, log_level=args.log_level)
+    return 0
+
+
+def cmd_lab(args: argparse.Namespace) -> int:
+    import asyncio
+
+    import uvicorn
+
+    from ..lab.cloudmock import create_app as cloud_app
+    from ..lab.netd import serve as netd_serve
+    from ..lab.webapp import create_app as web_app
+
+    print(f"web   http://127.0.0.1:{args.web_port}/")
+    print(f"cloud http://127.0.0.1:{args.cloud_port}/v1")
+    print(f"netd  tcp://127.0.0.1:{args.tcp_port}")
+    if args.only == "web":
+        uvicorn.run(web_app(args.mode), host=args.host, port=args.web_port, log_level="info")
+        return 0
+    if args.only == "cloud":
+        uvicorn.run(cloud_app(), host=args.host, port=args.cloud_port, log_level="info")
+        return 0
+    if args.only == "netd":
+        asyncio.run(netd_serve(args.host, args.tcp_port))
+        return 0
+    print("use --only web|cloud|netd (docker-compose runs each in its own container)")
+    return 2
+
+
+# --------------------------------------------------------------------------- #
+# parser
+# --------------------------------------------------------------------------- #
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="hex", description="proof-first autonomous pentesting agent")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("catalog", help="list packs, actions, verifiers and facts")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_catalog)
+
+    p = sub.add_parser("scenarios", help="list benchmark scenarios")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_scenarios)
+
+    p = sub.add_parser("plan", help="produce a symbolic plan without executing it")
+    p.add_argument("--goal", required=True, help="goal fact pattern, e.g. 'web:admin_flag(url=$u, value=$v)'")
+    p.add_argument("--fact", action="append", help="known fact (repeatable), e.g. 'web:target(url=http://127.0.0.1:8080/)'")
+    p.add_argument("--policy", help="policy JSON/TOML file")
+    p.add_argument("--allow-host", action="append")
+    p.add_argument("--allow-account", action="append")
+    p.add_argument("--allow-port", action="append", type=int)
+    p.add_argument("--depth", type=int, default=12)
+    p.add_argument("--dot", action="store_true", help="also print Graphviz source")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_plan)
+
+    p = sub.add_parser("run", help="run the agent against the disposable lab")
+    p.add_argument("--scenario", choices=scenario_ids())
+    p.add_argument("--goal")
+    p.add_argument("--fact", action="append")
+    p.add_argument("--policy")
+    p.add_argument("--allow-host", action="append")
+    p.add_argument("--allow-account", action="append")
+    p.add_argument("--allow-port", type=int, action="append")
+    p.add_argument("--db", help="sqlite path to store the run")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_run)
+
+    p = sub.add_parser("bench", help="run the benchmark and print the report")
+    p.add_argument("--scenarios", help="comma separated scenario ids")
+    p.add_argument("--repeats", type=int, default=2)
+    p.add_argument("--db", help="sqlite path to store results")
+    p.add_argument("--out", help="write markdown (and .json) report here")
+    p.add_argument("--created-at", help="timestamp to record in the report")
+    p.add_argument("--live", action="store_true", help="use the wall clock instead of the frozen clock")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_bench)
+
+    p = sub.add_parser("verify", help="re-check a stored run's evidence and audit chains")
+    p.add_argument("--run-id", required=True)
+    p.add_argument("--db", default=".hex/hex.db")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("policy", help="show the policy, or check one target against it")
+    p.add_argument("--file")
+    p.add_argument("--allow-host", action="append")
+    p.add_argument("--allow-account", action="append")
+    p.add_argument("--allow-port", type=int, action="append")
+    p.add_argument("--check", help="URL to check against the policy")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_policy)
+
+    p = sub.add_parser("serve", help="serve the dashboard")
+    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--db", default=".hex/hex.db")
+    p.add_argument("--log-level", default="info")
+    p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("lab", help="run lab services standalone (used by docker-compose)")
+    p.add_argument("--only", choices=["web", "cloud", "netd"])
+    p.add_argument("--mode", default="modern")
+    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--web-port", type=int, default=8080)
+    p.add_argument("--cloud-port", type=int, default=8081)
+    p.add_argument("--tcp-port", type=int, default=2222)
+    p.set_defaults(func=cmd_lab)
+
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args) or 0)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

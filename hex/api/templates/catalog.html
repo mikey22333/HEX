@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}HEX · catalog{% endblock %}
+{% block content %}
+<h1>Catalog</h1>
+<p class="lede">
+  Everything the kernel knows, discovered from the pack manifests. Adding a domain means adding a
+  pack: facts, actions and verifiers appear here with no kernel change.
+</p>
+
+<section class="card">
+  <h2>Capability packs</h2>
+  <table>
+    <thead><tr><th>id</th><th>name</th><th>domains</th><th>actions</th><th>verifiers</th><th>description</th></tr></thead>
+    <tbody>
+    {% for p in catalog.packs %}
+      <tr>
+        <td class="mono">{{ p.id }}</td>
+        <td>{{ p.name }}<br><span class="muted small">v{{ p.version }}</span></td>
+        <td>{% for d in p.domains %}<span class="domain {{ d }}">{{ d }}</span>{% endfor %}</td>
+        <td class="small">{{ p.actions|length }}</td>
+        <td class="small">{{ p.verifiers|length }}</td>
+        <td class="small muted">{{ p.description }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Facts</h2>
+  <ul class="columns mono small">
+    {% for f in catalog.facts %}<li>{{ f }}</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Actions</h2>
+  <table>
+    <thead><tr><th>id</th><th>domain</th><th>risk</th><th>cost</th><th>parameters</th><th>preconditions</th><th>effects</th><th>verifier</th></tr></thead>
+    <tbody>
+    {% for a in catalog.actions %}
+      <tr>
+        <td class="mono small">{{ a.id }}<br><span class="muted">{{ a.summary }}</span></td>
+        <td><span class="domain {{ a.domain }}">{{ a.domain }}</span></td>
+        <td class="risk {{ a.risk }}">{{ a.risk }}</td>
+        <td>{{ a.cost }}</td>
+        <td class="mono tiny">{{ a.params|join(", ") }}</td>
+        <td class="mono tiny">{% for p in a.preconditions %}{{ p }}<br>{% endfor %}</td>
+        <td class="mono tiny">{% for e in a.effects %}{{ e }}<br>{% endfor %}</td>
+        <td class="mono tiny">{{ a.verifier }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Verifiers</h2>
+  <p class="muted small">
+    Registered in code by the packs. A finding can only cite one of these; an action whose verifier
+    is missing refuses to load.
+  </p>
+  <table>
+    <thead><tr><th>id</th><th>version</th><th>evidence kinds</th><th>what it checks</th></tr></thead>
+    <tbody>
+    {% for v in catalog.verifiers %}
+      <tr>
+        <td class="mono small">{{ v.id }}</td>
+        <td>{{ v.version }}</td>
+        <td class="mono tiny">{{ v.kinds|join(", ") }}</td>
+        <td class="small muted">{{ v.doc }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

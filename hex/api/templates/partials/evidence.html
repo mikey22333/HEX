@@ -1,0 +1,23 @@
+<div class="evidence">
+  <h3>{{ evidence.action_id }} <span class="muted small">({{ evidence.kind }})</span></h3>
+  <table class="kv">
+    <tr><th>evidence id</th><td class="mono small">{{ evidence.evidence_id }}</td></tr>
+    <tr><th>hash</th><td class="mono tiny">{{ evidence.hash }}</td></tr>
+    <tr><th>predecessor</th><td class="mono tiny">{{ evidence.predecessor or "genesis" }}</td></tr>
+    <tr><th>captured</th><td class="mono small">{{ evidence.captured_at }}</td></tr>
+    <tr><th>verifier</th><td class="mono small">{{ evidence.verifier }}</td></tr>
+    <tr><th>observed facts</th><td class="mono small">
+      {% for f in evidence.observed_facts %}{{ f|redact }}<br>{% endfor %}
+    </td></tr>
+  </table>
+  <h4>Request</h4>
+  <pre class="code">{{ evidence.request | tojson(indent=2) | redact }}</pre>
+  <h4>Response (normalised)</h4>
+  <pre class="code">{{ evidence.response | tojson(indent=2) }}</pre>
+  <h4>Replay specification</h4>
+  <pre class="code">{{ evidence.replay | tojson(indent=2) | redact }}</pre>
+  <p class="muted small">
+    Credentials are masked here. The hash commits to the exact bytes, so a masked view is still
+    verifiable — the verifier replays the recorded specification, not this rendering.
+  </p>
+</div>
