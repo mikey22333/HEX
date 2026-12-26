@@ -108,7 +108,7 @@ hex/
   cli/           argparse CLI (catalog, plan, run, bench, verify, policy, serve, lab)
   store.py       SQLite persistence with re-verifiable evidence and audit chains
   llm.py         LLM port — perception and proposal only (stub + TODO for a real model)
-docs/            ARCHITECTURE, PACK_SDK, EVALUATION, THREAT_MODEL
+docs/            ARCHITECTURE, PACK_SDK, EVALUATION, THREAT_MODEL, RELATED_WORK
 docker/          Dockerfile + compose (lab services, dashboard, optional LocalStack)
 policies/        example policy documents (lab scope, strict deny, approval-required)
 tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
@@ -157,6 +157,7 @@ tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
 * [`docs/PACK_SDK.md`](docs/PACK_SDK.md) — add a domain without touching the kernel
 * [`docs/EVALUATION.md`](docs/EVALUATION.md) — metrics, scenarios, how to reproduce
 * [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) — what HEX trusts, and what it refuses to
+* [`docs/RELATED_WORK.md`](docs/RELATED_WORK.md) — ARTEX, PentAGI, Hexstrike and friends: what they do better, what HEX answers
 
 MIT licensed. The lab is vulnerable by design; use it only where you are allowed to.
 
