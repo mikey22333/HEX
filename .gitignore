@@ -21,3 +21,6 @@ reports/*
 !reports/.gitkeep
 !reports/benchmark.md
 !reports/benchmark.json
+# one end-to-end pentest report is committed so readers can see what the tool
+# actually produces (see docs/PENTESTING.md); everything else stays out
+!reports/pentest-demo.md
