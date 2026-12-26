@@ -23,13 +23,16 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from ..bench.harness import run_bench
 from ..bench.scenarios import SCENARIOS, get_scenario, scenario_ids
 from ..kernel.engine import Objective
+from ..kernel.graph import render_dot
+from ..kernel.policy import Policy
+from ..kernel.retest import retest_run
 from ..lab.harness import Lab
 from ..runtime import Runtime
 from ..store import Store
@@ -49,6 +52,13 @@ def _redact(text: str) -> str:
         return f"{match.group(1)}={masked}"
 
     return _SECRET_ARG_RE.sub(repl, text or "")
+
+
+def _coverage_rows(graph: dict) -> list[dict]:
+    """Assets grouped by kind, with their test coverage, for the run page."""
+    rows = graph.get("coverage") or []
+    tested = [row for row in rows if row.get("tested")]
+    return sorted(tested, key=lambda row: (row.get("kind", ""), row.get("value", "")))
 
 
 def create_app(
@@ -141,11 +151,31 @@ def create_app(
     def run_detail(request: Request, run_id: str) -> HTMLResponse:
         run = _run_or_404(run_id)
         plan = (run["plans"] or [None])[-1]
+        graph = run["result"].get("graph") or {}
         return templates.TemplateResponse(
             request,
             "run.html",
-            _ctx(request, run=run, integrity=store.integrity(run_id), dot=_dot(plan)),
+            _ctx(
+                request,
+                run=run,
+                integrity=store.integrity(run_id),
+                dot=_dot(plan),
+                graph=graph,
+                coverage=_coverage_rows(graph),
+                llm=run["result"].get("llm") or {},
+            ),
         )
+
+    @app.get("/api/runs/{run_id}/graph")
+    def run_graph(run_id: str) -> dict:
+        run = _run_or_404(run_id)
+        return run["result"].get("graph") or {}
+
+    @app.get("/runs/{run_id}/graph.dot", response_class=PlainTextResponse)
+    def run_graph_dot(run_id: str) -> str:
+        run = _run_or_404(run_id)
+        graph = run["result"].get("graph") or {}
+        return render_dot(graph, label=f"run {run_id}")
 
     @app.get("/runs/{run_id}/evidence/{evidence_id}", response_class=HTMLResponse)
     def evidence_detail(request: Request, run_id: str, evidence_id: str) -> HTMLResponse:
@@ -163,6 +193,31 @@ def create_app(
         return templates.TemplateResponse(
             request, "partials/integrity.html", {"integrity": store.integrity(run_id)}
         )
+
+    @app.post("/runs/{run_id}/retest", response_class=HTMLResponse)
+    def retest_run_endpoint(request: Request, run_id: str) -> HTMLResponse:
+        """Replay a stored run's evidence against the live lab and re-decide."""
+        run = _run_or_404(run_id)
+        try:
+            policy = Policy.model_validate(run["policy_doc"] or {})
+        except Exception:
+            policy = Policy()
+        agent = Runtime(policy=policy).agent(policy=policy, run_id=f"retest-{run_id}")
+        verdicts = {f.get("evidence_id", ""): f.get("verdict", "") for f in run["findings"]}
+        outcomes = retest_run(
+            store.evidence(run_id), agent=agent, verdicts=verdicts, checked_at=_now()
+        )
+        store.save_retests(run_id, outcomes)
+        return templates.TemplateResponse(
+            request,
+            "partials/retest.html",
+            {"retest": [o.to_dict() for o in outcomes], "run_id": run_id},
+        )
+
+    @app.get("/api/runs/{run_id}/retests")
+    def run_retests(run_id: str) -> dict:
+        _run_or_404(run_id)
+        return {"run_id": run_id, "retests": store.retests(run_id)}
 
     @app.post("/bench")
     def start_bench(request: Request, repeats: int = Form(2)) -> RedirectResponse:

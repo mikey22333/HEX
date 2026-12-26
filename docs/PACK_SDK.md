@@ -29,7 +29,13 @@ FACT_TYPES = (
 ```
 
 Kinds available today: `host`, `url`, `port`, `secret`, `principal`, `account`,
-`bucket`, `key`, `path`, `text`. Facts are validated and canonicalised on
+`bucket`, `key`, `path`, `text`.
+
+Kinds are not decoration: the asset graph is derived from them. A `url` argument
+becomes `endpoint -> app -> service -> ip`; a `host` plus a `port` in the same fact
+becomes one `service`; `principal` becomes an identity node; `bucket` and `account`
+become themselves. Declare the narrowest kind that fits and your domain shows up in
+the lineage and coverage views without a line of kernel code. Facts are validated and canonicalised on
 construction; unknown predicates are errors. `severity` is what the benchmark
 uses to decide whether a proven fact is a *material* finding (`high`/`critical`)
 or context (`info`/`low`/`medium`).

@@ -66,6 +66,22 @@ class Scenario:
     expect_status: str = "achieved"
     policy: Policy = field(default_factory=lab_policy)
     tags: tuple[str, ...] = ()
+    #: free-text brief template; placeholders are filled from the running lab.
+    #: When set, the scenario runs open-ended (perception -> proposal -> plan).
+    brief: str = ""
+    #: ``local`` never calls a model, ``local-first`` escalates only on
+    #: ambiguity, ``model`` calls the model for every decision (the baseline).
+    llm_mode: str = "local-first"
+
+    def render_brief(self, targets) -> str:
+        return self.brief.format(
+            web_url=targets.web_url,
+            netd_host=targets.netd_host,
+            netd_port=targets.netd_port,
+            cloud_endpoint=targets.cloud_endpoint,
+            account=targets.account,
+            web_port=targets.web_url.rstrip("/").rsplit(":", 1)[-1],
+        )
 
     def initial(self, registry, base_facts) -> tuple:
         """Base target facts plus whatever this scenario adds."""
@@ -84,6 +100,8 @@ class Scenario:
             "lab_mode": self.lab_mode,
             "truth": sorted(self.truth),
             "tags": list(self.tags),
+            "brief": self.brief,
+            "llm_mode": self.llm_mode,
         }
 
 
@@ -156,6 +174,58 @@ SCENARIOS: dict[str, Scenario] = {
         truth=frozenset(),
         expect_status="refused",
         tags=("policy", "scope"),
+    ),
+    "brief-local": Scenario(
+        id="brief-local",
+        name="Open-ended brief, zero model calls",
+        description=(
+            "A free-text operator brief, resolved entirely by the deterministic resolvers: "
+            "targets parsed, goals ranked and the plan searched without a single model call."
+        ),
+        goal="cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        brief=(
+            "Assess {web_url} and the operator node at {netd_host}:{netd_port}. "
+            "The cloud endpoint {cloud_endpoint} belongs to account {account}."
+        ),
+        extra_facts=("cloud:target_object(bucket=hex-private, key=flag.txt)",),
+        truth=_CHAIN_TRUTH,
+        llm_mode="local",
+        tags=("llm", "brief"),
+    ),
+    "brief-gated": Scenario(
+        id="brief-gated",
+        name="Open-ended brief through the local-first gate",
+        description=(
+            "The same brief through the default gate: local resolvers answer, so the model "
+            "is available but not consulted. Budget and audit still apply."
+        ),
+        goal="cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        brief=(
+            "Assess {web_url} and the operator node at {netd_host}:{netd_port}. "
+            "The cloud endpoint {cloud_endpoint} belongs to account {account}."
+        ),
+        extra_facts=("cloud:target_object(bucket=hex-private, key=flag.txt)",),
+        truth=_CHAIN_TRUTH,
+        llm_mode="local-first",
+        tags=("llm", "brief"),
+    ),
+    "brief-model": Scenario(
+        id="brief-model",
+        name="Open-ended brief with the model consulted (baseline)",
+        description=(
+            "The ARTEX-style baseline for comparison: perception and proposal both go to the "
+            "model port. Same objective, same plan, same proofs - two model calls instead of "
+            "zero. This scenario exists so the frugality claim is measured, not asserted."
+        ),
+        goal="cloud:object_read(bucket=hex-private, key=flag.txt, digest=$digest)",
+        brief=(
+            "Assess {web_url} and the operator node at {netd_host}:{netd_port}. "
+            "The cloud endpoint {cloud_endpoint} belongs to account {account}."
+        ),
+        extra_facts=("cloud:target_object(bucket=hex-private, key=flag.txt)",),
+        truth=_CHAIN_TRUTH,
+        llm_mode="model",
+        tags=("llm", "brief", "baseline"),
     ),
     "budget-capped": Scenario(
         id="budget-capped",

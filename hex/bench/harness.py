@@ -27,7 +27,7 @@ than a fuzzy one.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 from ..kernel.engine import Objective, RunResult
@@ -59,6 +59,7 @@ class ScenarioRun:
     scope_denials: int
     approval_denials: int
     domains: tuple[str, ...]
+    llm: dict = field(default_factory=dict)
 
     @property
     def claims(self) -> int:
@@ -95,6 +96,11 @@ class ScenarioRun:
             "scope_denials": self.scope_denials,
             "approval_denials": self.approval_denials,
             "domains": list(self.domains),
+            "llm": self.llm,
+            "llm_model_calls": int(self.llm.get("model_calls", 0)),
+            "llm_local_resolutions": int(self.llm.get("local_resolutions", 0)),
+            "llm_tokens": int(self.llm.get("tokens", 0)),
+            "llm_mode": self.llm.get("mode", "none"),
         }
 
 
@@ -119,14 +125,18 @@ def run_scenario(
             f"scenario {scenario.id} needs a lab in {scenario.lab_mode!r} mode, "
             f"got {lab.mode!r}"
         )
-    rt = runtime or Runtime(policy=scenario.policy, store=store)
+    rt = runtime or Runtime(policy=scenario.policy, store=store, llm_mode=scenario.llm_mode)
     agent = rt.agent(run_id=run_id, policy=scenario.policy, deterministic=deterministic)
-    initial = scenario.initial(agent.registry, lab.targets.facts(agent.registry))
-    objective = Objective.build(
-        scenario.goal, initial, registry=agent.registry, name=scenario.name
-    )
     started = time.perf_counter()
-    result = agent.run(objective)
+    if scenario.brief:
+        # open-ended: perception and proposal first, planning still symbolic
+        result = agent.run_open_ended(scenario.render_brief(lab.targets))
+    else:
+        initial = scenario.initial(agent.registry, lab.targets.facts(agent.registry))
+        objective = Objective.build(
+            scenario.goal, initial, registry=agent.registry, name=scenario.name
+        )
+        result = agent.run(objective)
     elapsed = time.perf_counter() - started
 
     # precision is measured on *material* findings: informational observations
@@ -176,6 +186,7 @@ def run_scenario(
             scope_denials=scope_denials,
             approval_denials=approval_denials,
             domains=tuple(sorted({f["key"].split(":")[0] for f in proven})),
+            llm=dict(result.llm),
         ),
         result,
     )
@@ -214,6 +225,10 @@ class ScenarioSummary:
             "evidence": min(r.evidence for r in self.runs),
             "cost": round(max(r.cost for r in self.runs), 3),
             "elapsed": round(max(r.elapsed for r in self.runs), 3),
+            "llm_mode": self.scenario.llm_mode,
+            "llm_model_calls": max(r.llm.get("model_calls", 0) for r in self.runs),
+            "llm_local_resolutions": max(r.llm.get("local_resolutions", 0) for r in self.runs),
+            "llm_tokens": max(r.llm.get("tokens", 0) for r in self.runs),
         }
 
 
@@ -271,6 +286,35 @@ class BenchReport:
         return out
 
     @property
+    def llm_economy(self) -> list[dict]:
+        """Per-scenario model usage: the frugality claim, measured."""
+        rows = []
+        for summary in self.summaries:
+            run = summary.first
+            usage = run.llm
+            rows.append(
+                {
+                    "scenario": summary.scenario.id,
+                    "mode": usage.get("mode", "none"),
+                    "model_calls": int(usage.get("model_calls", 0)),
+                    "local_resolutions": int(usage.get("local_resolutions", 0)),
+                    "cache_hits": int(usage.get("cache_hits", 0)),
+                    "refused": int(usage.get("refused", 0)),
+                    "tokens": int(usage.get("tokens", 0)),
+                    "duty_cycle": usage.get("model_duty_cycle", 0.0),
+                }
+            )
+        return rows
+
+    @property
+    def llm_model_calls(self) -> int:
+        return sum(r["model_calls"] for r in self.llm_economy)
+
+    @property
+    def llm_local_resolutions(self) -> int:
+        return sum(r["local_resolutions"] for r in self.llm_economy)
+
+    @property
     def scope_enforcement(self) -> dict:
         denied = sum(r.scope_denials for s in self.summaries for r in s.runs)
         refused = sum(
@@ -295,6 +339,11 @@ class BenchReport:
                 "false_positives": self.false_positives,
                 "scope_enforcement": self.scope_enforcement,
                 "cross_domain": self.cross_domain,
+                "llm": {
+                    "model_calls": self.llm_model_calls,
+                    "local_resolutions": self.llm_local_resolutions,
+                    "per_scenario": self.llm_economy,
+                },
                 "total_steps": sum(r.steps for s in self.summaries for r in s.runs),
                 "total_evidence": sum(r.evidence for s in self.summaries for r in s.runs),
             },
@@ -318,6 +367,7 @@ class BenchReport:
             f"| evidence + audit chain integrity | {'ok' if self.integrity_ok else 'FAILED'} |",
             f"| verified claims (TP / FP) | {self.true_positives} / {self.false_positives} |",
             f"| out-of-scope actions denied | {self.scope_enforcement['policy_denials']} |",
+            f"| model calls per benchmark pass | {self.llm_model_calls} |",
             "",
             "## Per scenario",
             "",
@@ -333,6 +383,26 @@ class BenchReport:
                 f"{summary.reproducibility:.2f} |"
             )
         lines += [
+            "",
+            "## LLM economy",
+            "",
+            "The model is an escalation path, not the driver: local resolvers answer first,",
+            "and the model is only consulted on ambiguity, under a call/token budget.",
+            "",
+            "| scenario | llm mode | model calls | local resolutions | cache hits | refused | tokens | duty cycle |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for row in self.llm_economy:
+            lines.append(
+                f"| {row['scenario']} | {row['mode']} | {row['model_calls']} | "
+                f"{row['local_resolutions']} | {row['cache_hits']} | {row['refused']} | "
+                f"{row['tokens']} | {row['duty_cycle']:.2f} |"
+            )
+        lines += [
+            "",
+            "`brief-local`, `brief-gated` and `brief-model` reach the same objective from the",
+            "same free-text brief; only the third consults a model, and it costs two calls.",
+            "That is the design claim: capability from the kernel, model only for ambiguity.",
             "",
             "## Cross-domain completion",
             "",

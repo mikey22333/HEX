@@ -41,6 +41,7 @@ from .facts import (
     unify_fact,
     walk,
 )
+from .graph import build_run_graph
 from .planner import Planner, target_key
 from .policy import PolicyEngine
 from .verifiers import ReplayContext, Verdict, Verification, VerifierRegistry
@@ -189,6 +190,8 @@ class RunResult:
     world: dict[str, dict]
     fingerprint: str = ""
     policy: dict = field(default_factory=dict)
+    llm: dict = field(default_factory=dict)
+    graph: dict = field(default_factory=dict)
 
     # -- views ------------------------------------------------------------- #
 
@@ -238,12 +241,15 @@ class RunResult:
             "world": self.world,
             "integrity": self.integrity(),
             "fingerprint": self.fingerprint,
+            "llm": self.llm,
+            "graph": self.graph,
             "counts": {
                 "proven": len(self.proven),
                 "refuted": len(self.refuted),
                 "inconclusive": len(self.inconclusive),
                 "steps": len(self.steps),
                 "evidence": len(self.evidence),
+                "llm_model_calls": self.llm.get("model_calls", 0),
             },
         }
 
@@ -296,6 +302,9 @@ class Agent:
         self._prev_hash: str | None = None
         self._facts: dict[Fact, dict] = {}
         self._audit = AuditLog(self.run_id, clock=self.clock, sink=self._audit_sink)
+        if self.llm is not None and hasattr(self.llm, "audit") and hasattr(self.llm, "usage"):
+            # share the run's audit log so every llm decision is in the trail
+            self.llm.audit = self._audit
         self._policy_engine = policy_engine
         self._findings: list[Finding] = []
         self._steps: list[StepRecord] = []
@@ -367,6 +376,7 @@ class Agent:
             },
             fingerprint=chain_fingerprint(self._evidence),
             policy=self.policy_engine.policy.model_dump(mode="json"),
+            llm=self._llm_usage(),
         )
         self._audit.record(
             kind="run",
@@ -375,6 +385,9 @@ class Agent:
             rule_id=f"run.{status}",
             detail=reason,
         )
+        # the two graphs are derived, never reported: assets come from typed
+        # facts, lineage from verdicts (see hex/kernel/graph.py)
+        result.graph = build_run_graph(result, kinds_of=self._fact_kinds).to_dict()
         if self.store is not None:
             self.store.finish_run(self.run_id, result)
         return result
@@ -409,6 +422,16 @@ class Agent:
         return self.run(objective)
 
     # -- internals --------------------------------------------------------- #
+
+    def _fact_kinds(self, domain: str, predicate: str) -> tuple[str, ...]:
+        fact_type = self.registry.get(domain, predicate)
+        return tuple(spec.kind for spec in fact_type.args)
+
+    def _llm_usage(self) -> dict:
+        usage = getattr(self.llm, "usage", None)
+        if callable(usage):
+            return usage()
+        return {"mode": "none", "model_calls": 0, "local_resolutions": 0, "tokens": 0}
 
     def _drive(self, objective: Objective) -> tuple[str, str]:
         # 0. pre-flight: the objective's own facts must be in scope

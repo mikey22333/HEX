@@ -230,9 +230,15 @@ that has just been disproved, so continuing would stack invalid steps. Replannin
 from the proven facts finds the alternative path (in the lab: the injection login
 after the decoy is refuted).
 
-`run_open_ended()` is the only place a model is used: `perceive(brief)` turns text
-into typed targets and `propose_goals()` suggests goal patterns from the registry.
-Planning, execution and verdicts stay in the kernel.
+`run_open_ended()` is the only place a model is *available*: `perceive(brief)` turns
+text into typed targets and `propose_goals()` suggests goal patterns from the
+registry. Planning, execution and verdicts stay in the kernel.
+
+`LLMController` (`hex/llm.py`) sits in front of the port and is the reason a run
+usually makes **zero** model calls: local resolvers answer first, the model is an
+escalation path under a call/token budget, answers are cached and every decision
+is written to the audit trail (`llm.local`, `llm.model`, `llm.cache`,
+`llm.refused`). `RunResult.llm` carries the ledger. See `docs/LLM_ECONOMY.md`.
 
 ---
 
@@ -262,4 +268,59 @@ breaks the chain, which is what an auditor wants to see demonstrated.
 
 `hex/api/app.py` serves a Jinja2 + HTMX dashboard plus a JSON API. It renders what
 the kernel recorded and cannot change verdicts, evidence or scope. Live runs are
-started from the dashboard against an in-process lab.
+started from the dashboard against an in-process lab; a retest button replays a
+run's evidence the same way the CLI does.
+
+---
+
+## 11. The two graphs
+
+`hex/kernel/graph.py`
+
+ARTEX's dual-graph model, rebuilt with program-owned derivation:
+
+**Asset graph** — nodes are `root_domain / subdomain / ip / service / app /
+endpoint / bucket / identity / account`; parents are computed, never reported.
+Assets come from the *typed arguments* of facts, so the mapping is generic: a
+`url` argument becomes `endpoint -> app -> service -> ip`, a `host` + `port` pair
+in the same fact becomes one `service`, `principal` becomes `identity`, `bucket`
+and `account` become themselves. A new pack's facts therefore populate the graph
+without the kernel learning the new domain — argument kinds are the contract.
+
+**Exploration graph** — per run: one `goal` node, one `intent` node per executed
+step, one `fact` node per finding, a `finding` node for each proven claim and a
+`hint` node for each refuted one. Edges are `spawns` (goal → intent),
+`yields` (intent → fact/finding), `derived_from` (fact → intent), `proves`
+(finding → goal) and `suggests` (refutation hint → replanning). Because the graph
+is built from *verdicts*, a `proves` edge exists exactly when the verifier said
+PROVEN — the graph cannot claim more than the evidence does.
+
+**Anchors** link lineage nodes to asset keys, which gives coverage: which assets
+were touched, by how many evidence nodes, and which never were. `to_dict()` and
+`to_dot()` are pure functions of the run, so the CLI, the API, the dashboard and
+the tests see the same graph. It is computed after the run finishes and stored
+with the run record.
+
+---
+
+## 12. The retest loop
+
+`hex/kernel/retest.py`
+
+A finding is a claim about a moment. `retest_evidence` re-executes the recorded
+interaction through the same policy engine (so a retest cannot widen scope) and
+asks the same verifier again:
+
+| replay | verifier | outcome |
+| --- | --- | --- |
+| byte-identical | PROVEN | `still_reproducible` |
+| byte-identical | REFUTED, claim was proven | `fixed` |
+| byte-identical | REFUTED, claim was refuted | `still_refuted` |
+| byte-identical | INCONCLUSIVE | `cannot_confirm` |
+| differs / unreachable / denied | — | `cannot_confirm` |
+
+Nothing is ever promoted: an unreachable target is *cannot confirm*, not "fixed".
+A retest costs no model calls, no planning and no new scope; it is the replay
+machinery that already had to exist for `require_replay`. Outcomes are stored in
+the `retests` table, printed by `hex retest` and rendered by `POST
+/runs/{id}/retest`.

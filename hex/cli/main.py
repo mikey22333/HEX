@@ -3,6 +3,9 @@
     hex catalog                      # facts, actions, verifiers, packs
     hex plan --goal ... --fact ...   # symbolic plan only, nothing executed
     hex run --scenario chain-cross-domain
+    hex run --brief "Assess http://127.0.0.1:8080/ ..."     # open-ended
+    hex graph --run-id RUN --dot                          # assets + lineage
+    hex retest --run-id RUN                               # replay and re-decide
     hex bench --repeats 2            # the six measured properties
     hex verify --run-id RUN          # re-check evidence + audit chains
     hex policy --file policy.json --check-url http://127.0.0.1:8080/
@@ -21,7 +24,9 @@ from typing import Any, Sequence
 from ..bench.harness import BenchReport, run_bench
 from ..bench.scenarios import SCENARIOS, get_scenario, scenario_ids
 from ..kernel.engine import Objective, RunResult
+from ..kernel.graph import render_dot
 from ..kernel.policy import Policy
+from ..kernel.retest import retest_run
 from ..lab.harness import Lab
 from ..runtime import Runtime
 from ..store import Store
@@ -143,28 +148,47 @@ def cmd_scenarios(args: argparse.Namespace) -> int:
 def cmd_run(args: argparse.Namespace) -> int:
     store = Store(args.db) if args.db else None
     lab = Lab().start()
+    result = None
+    objective = None
+    brief = ""
     try:
         if args.scenario:
             scenario = get_scenario(args.scenario)
             policy = scenario.policy
-            agent = Runtime(policy=policy, store=store).agent(policy=policy, deterministic=False)
+            agent = Runtime(
+                policy=policy, store=store, llm_mode=args.llm_mode
+            ).agent(policy=policy, deterministic=False)
             initial = scenario.initial(agent.registry, lab.targets.facts(agent.registry))
             objective = Objective.build(
                 scenario.goal, initial, registry=agent.registry, name=scenario.name
             )
+        elif args.brief:
+            policy = _policy_from_args(args)
+            agent = Runtime(
+                policy=policy, store=store, llm_mode=args.llm_mode
+            ).agent(policy=policy, deterministic=False)
+            brief = (
+                args.brief.replace("{web_url}", str(lab.targets.web_url))
+                .replace("{netd_host}", str(lab.targets.netd_host))
+                .replace("{netd_port}", str(lab.targets.netd_port))
+                .replace("{cloud_endpoint}", str(lab.targets.cloud_endpoint))
+                .replace("{account}", str(lab.targets.account))
+            )
         else:
             if not args.goal:
-                print("need --scenario or --goal", file=sys.stderr)
+                print("need --scenario, --goal or --brief", file=sys.stderr)
                 return 2
             policy = _policy_from_args(args)
-            agent = Runtime(policy=policy, store=store).agent(policy=policy, deterministic=False)
+            agent = Runtime(
+                policy=policy, store=store, llm_mode=args.llm_mode
+            ).agent(policy=policy, deterministic=False)
             facts = list(lab.targets.facts(agent.registry))
             for text in args.fact or []:
                 facts.append(agent.registry.parse(text))
             objective = Objective.build(
                 args.goal, facts, registry=agent.registry, name="cli"
             )
-        result = agent.run(objective)
+        result = agent.run_open_ended(brief) if brief else agent.run(objective)
     finally:
         lab.stop()
 
@@ -177,6 +201,11 @@ def cmd_run(args: argparse.Namespace) -> int:
               f"{' -> '.join(result.plan.domains) if result.plan else '-'}")
         print(f"budget   {result.budget['steps']} steps, {result.budget['requests']} requests, "
               f"{result.budget['cost']:.2f} cost units")
+        usage = result.llm or {}
+        print(
+            f"llm      mode={usage.get('mode', '-')} model_calls={usage.get('model_calls', 0)} "
+            f"local={usage.get('local_resolutions', 0)} tokens={usage.get('tokens', 0)}"
+        )
         print()
         _print_table(
             ["#", "action", "status", "verdict", "note"],
@@ -291,6 +320,92 @@ def cmd_lab(args: argparse.Namespace) -> int:
     return 2
 
 
+def cmd_graph(args: argparse.Namespace) -> int:
+    store = Store(args.db)
+    run = store.get_run(args.run_id)
+    if run is None:
+        print(f"no such run: {args.run_id}", file=sys.stderr)
+        return 1
+    graph = run["result"].get("graph") or {}
+    if not graph:
+        print("this run has no graph (re-run it with this version of HEX)", file=sys.stderr)
+        return 1
+    if args.dot:
+        print(render_dot(graph, label=f"run {args.run_id}"))
+        return 0
+    if args.json:
+        print(json.dumps(graph, indent=2))
+        return 0
+    counts = graph["assets"]["counts"]
+    summary = graph["coverage_summary"]
+    print(f"run      {args.run_id}  ({graph.get('status', '-')})")
+    print("assets   " + ", ".join(f"{k}={v}" for k, v in counts.items() if v))
+    print(f"coverage {summary['tested']} / {summary['assets']} assets touched")
+    nodes = graph["exploration"]["counts"]
+    print("lineage  " + ", ".join(f"{k}={v}" for k, v in nodes.items()))
+    print()
+    _print_table(
+        ["asset", "kind", "tested"],
+        [[c["value"], c["kind"], "yes" if c["tested"] else "-"] for c in graph["coverage"]],
+    )
+    if args.show_nodes:
+        print()
+        _print_table(
+            ["#", "kind", "label", "status", "assets"],
+            [
+                [i, n["kind"], n["label"][:60], n["status"], len(n["assets"])]
+                for i, n in enumerate(graph["exploration"]["nodes"])
+            ],
+        )
+    return 0
+
+
+def cmd_retest(args: argparse.Namespace) -> int:
+    from ..kernel.policy import Policy
+
+    store = Store(args.db)
+    run = store.get_run(args.run_id)
+    if run is None:
+        print(f"no such run: {args.run_id}", file=sys.stderr)
+        return 1
+    try:
+        policy = Policy.model_validate(run["policy_doc"])
+    except Exception:
+        policy = _policy_from_args(args)
+    evidence = store.evidence(args.run_id)
+    if not evidence:
+        print("this run recorded no evidence", file=sys.stderr)
+        return 1
+    verdicts = {f.get("evidence_id", ""): f.get("verdict", "") for f in run["findings"]}
+    agent = Runtime(policy=policy).agent(policy=policy, run_id=f"retest-{args.run_id}")
+    outcomes = retest_run(
+        evidence,
+        agent=agent,
+        evidence_ids=args.evidence or None,
+        verdicts=verdicts,
+        checked_at=_now_iso(),
+    )
+    store.save_retests(args.run_id, outcomes)
+    if args.json:
+        print(json.dumps([o.to_dict() for o in outcomes], indent=2))
+        return 0
+    _print_table(
+        ["evidence", "action", "outcome", "detail"],
+        [[o.evidence_id[:16], o.action_id, o.outcome, o.detail[:60]] for o in outcomes],
+    )
+    counts: dict[str, int] = {}
+    for outcome in outcomes:
+        counts[outcome.outcome] = counts.get(outcome.outcome, 0) + 1
+    print("\n" + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    return 0
+
+
+def _now_iso() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
 # --------------------------------------------------------------------------- #
 # parser
 # --------------------------------------------------------------------------- #
@@ -323,6 +438,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("run", help="run the agent against the disposable lab")
     p.add_argument("--scenario", choices=scenario_ids())
     p.add_argument("--goal")
+    p.add_argument("--brief", help="free-text operator brief (open-ended mode)")
+    p.add_argument("--llm-mode", choices=["local", "local-first", "model"], default="local-first")
     p.add_argument("--fact", action="append")
     p.add_argument("--policy")
     p.add_argument("--allow-host", action="append")
@@ -363,6 +480,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", default=".hex/hex.db")
     p.add_argument("--log-level", default="info")
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("graph", help="show a stored run's asset and lineage graphs")
+    p.add_argument("--run-id", required=True)
+    p.add_argument("--db", default=".hex/hex.db")
+    p.add_argument("--dot", action="store_true", help="print Graphviz source")
+    p.add_argument("--nodes", dest="show_nodes", action="store_true", help="list lineage nodes")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_graph)
+
+    p = sub.add_parser("retest", help="replay a stored run's evidence and re-decide")
+    p.add_argument("--run-id", required=True)
+    p.add_argument("--evidence", action="append", help="only this evidence id (repeatable)")
+    p.add_argument("--db", default=".hex/hex.db")
+    p.add_argument("--policy", help="override the stored policy when retesting")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_retest)
 
     p = sub.add_parser("lab", help="run lab services standalone (used by docker-compose)")
     p.add_argument("--only", choices=["web", "cloud", "netd"])

@@ -48,6 +48,8 @@ CrowdStrike have all documented its use in real intrusions
 | Dimension | ARTEX | HEX |
 | --- | --- | --- |
 | Language / stack | Go + Next.js + PostgreSQL | Python + FastAPI + Jinja2/HTMX + SQLite |
+| State model | global asset graph + per-task exploration graph, anchors | same dual graph (`hex/kernel/graph.py`), but assets are derived by the program from proven facts and anchors are computed, not reported |
+| Retest | dedicated retester agent, per finding | replay specification already inside the evidence; no model, no planning (`hex/kernel/retest.py`) |
 | Who decides the next step | An LLM, round after round | A regression search over declared preconditions and effects |
 | Role of the model | Planner, goal setter, worker | Perception and goal *proposal* only; the port is a stub here |
 | What makes a step legal | Nothing structural — a tool call is allowed unless a gate matches | Schema: parameters must be groundable from facts, effect values must be declared, the verifier must exist |
@@ -61,6 +63,7 @@ CrowdStrike have all documented its use in real intrusions
 | Unit of extension | Tools, MCP servers, skills | Capability pack: typed facts + actions + verifiers, so a **new domain** needs no kernel change |
 | Concurrency | Many workers in parallel | One agent, sequential plan, deliberately |
 | Real exploitation | Webshells, credential harvesting, lateral movement, C2-like tradecraft | Read/observe and authentication only: no payloads, persistence or lateral movement |
+| Model economy | ≥1 model call per planning round; a task under ~50k tokens cannot start a worker | local-first gate: 0 model calls for structured goals, ≤2 for a free-text brief, budgeted and audited (`docs/LLM_ECONOMY.md`) |
 | Scale | Hundreds of targets, thousands of actions per session | Three lab services, 11 actions, 10 verifiers |
 | Evaluation | Incident reports and threat-intel telemetry | Five scenarios with exact ground truth, six declared metrics, 121 tests |
 
@@ -93,10 +96,9 @@ operationally, and equally strong evidence of what goes wrong without a kernel:
 
 ### What HEX should borrow (honest list)
 
-* The **dual-graph model**, especially anchors and asset coverage — HEX's world
-  state is a flat fact set with no notion of "which assets have been tested".
-* The **retest loop** as a first-class artifact. HEX can replay a stored run but
-  has no scheduled re-verification of a fixed finding.
+* **Scheduled retesting.** HEX's retest is on demand, per run. ARTEX's retester is
+  a standing concern, and a periodic re-verification of still-open findings is the
+  obvious next step now that the replay machinery exists.
 * **Traffic capture at the edge** (MITM proxy / browser extension) instead of
   per-adapter normalisation. Powerful for authenticated targets, and it would
   make the pack SDK cheaper to write.
@@ -128,8 +130,8 @@ explicit, so a search for "HEX pentest agent" does not land on a threat report.
 
 ## Position in one paragraph
 
-HEX deliberately gives up the capability ARTEX has in order to measure something
-ARTEX cannot: whether an autonomous finding can be *proven* from replayable
+HEX deliberately gives up reach — no parallel workers, no shell tools, no
+weaponised payloads — in order to measure something ARTEX cannot: whether an autonomous finding can be *proven* from replayable
 evidence, whether scope is enforced by the machine rather than the model, and
 whether a run is reproducible byte for byte. That trade — a small lab, eleven
 actions, no real exploitation, in exchange for a kernel where nothing unproven

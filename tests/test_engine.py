@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from hex.bench.scenarios import lab_policy
 from hex.kernel.engine import Objective
 from hex.kernel.evidence import verify_chain
 from hex.kernel.facts import FactPattern
@@ -151,18 +152,46 @@ def test_goal_already_proven_costs_nothing(runtime, lab):
 
 
 def test_open_ended_uses_the_llm_only_for_proposal(runtime, lab):
-    from hex.llm import StubLLM
-
-    llm = StubLLM()
-    runtime.llm = llm
+    """A brief is resolved by the local gate: 0 model calls, same plan."""
     agent = runtime.agent(policy=runtime.policy)
     brief = (
         f"Test {lab.targets.web_url} and the operator node at "
         f"{lab.targets.netd_host}:{lab.targets.netd_port}, account={lab.targets.account}."
     )
     result = agent.run_open_ended(brief)
-    assert llm.calls, "perception and proposal should have been used"
-    assert result.objective.goal is not None
-    assert all(call["op"] in {"perceive", "propose"} for call in llm.calls)
-    # the LLM never plans or executes: the plan comes from the symbolic planner
-    assert any(e.kind in {"http_exchange", "tcp_session", "cloud_api_call"} for e in result.evidence) or True
+    assert result.llm["model_calls"] == 0, "the local resolvers answered; no model was needed"
+    assert result.llm["local_resolutions"] >= 1
+    assert {"perceive", "propose"} <= {c["op"] for c in result.llm["ledger"]}
+    assert all(c["source"] in {"local", "cache"} for c in result.llm["ledger"])
+
+
+def test_model_mode_is_the_artex_style_baseline(lab):
+    """Same objective, every decision goes through the port: 2 model calls."""
+    from hex.llm import StubLLM
+
+    port = StubLLM()
+    runtime = Runtime(policy=lab_policy(), llm=port, llm_mode="model")
+    agent = runtime.agent(policy=runtime.policy)
+    brief = (
+        f"Test {lab.targets.web_url} and the operator node at "
+        f"{lab.targets.netd_host}:{lab.targets.netd_port}, account={lab.targets.account}."
+    )
+    result = agent.run_open_ended(brief)
+    assert result.llm["model_calls"] == 2
+    assert result.llm["model_duty_cycle"] == 1.0
+    assert [c["op"] for c in port.calls] == ["perceive", "propose"]
+
+
+def test_llm_budget_blocks_the_model_and_keeps_the_local_answer(lab):
+    from hex.llm import LLMBudget, LLMController, StubLLM
+
+    controller = LLMController(
+        port=StubLLM(), mode="model", budget=LLMBudget(max_model_calls=1)
+    )
+    runtime = Runtime(policy=lab_policy(), llm=controller)
+    agent = runtime.agent(policy=runtime.policy)
+    brief = f"Assess {lab.targets.web_url} for account {lab.targets.account}."
+    result = agent.run_open_ended(brief)
+    assert result.llm["model_calls"] == 1
+    assert result.llm["refused"] == 1
+    assert any(e.rule_id == "llm.refused" and e.decision == "deny" for e in result.audit)

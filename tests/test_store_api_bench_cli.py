@@ -147,11 +147,30 @@ def test_run_endpoints_with_a_stored_run(tmp_path, stored_run):
         assert partial.status_code == 200
         assert "Replay specification" in partial.text
 
+        graph = client.get("/api/runs/stored-run/graph").json()
+        assert graph["assets"]["counts"]["service"] >= 1
+        assert graph["exploration"]["counts"]["goal"] == 1
+        assert graph["coverage_summary"]["assets"] >= 1
+
+        dot = client.get("/runs/stored-run/graph.dot")
+        assert dot.status_code == 200 and dot.text.startswith("digraph hex {")
+
         integrity = client.post("/runs/stored-run/verify")
         assert integrity.status_code == 200
         assert "intact" in integrity.text
 
         assert client.get("/runs/does-not-exist").status_code == 404
+
+        # the lab from the fixture is still up, so the replay really re-decides
+        retest = client.post("/runs/stored-run/retest")
+        assert retest.status_code == 200
+        assert "still_reproducible" in retest.text
+        saved = client.get("/api/runs/stored-run/retests").json()["retests"]
+        assert saved and {r["outcome"] for r in saved} <= {
+            "still_reproducible",
+            "still_refuted",
+            "cannot_confirm",
+        }
 
 
 # --------------------------------------------------------------------------- #
@@ -250,6 +269,41 @@ def test_cli_verify_reports_integrity(tmp_path, stored_run, capsys):
     db = store.path
     assert main(["verify", "--run-id", "stored-run", "--db", db]) == 0
     assert "evidence chain: ok" in capsys.readouterr().out
+
+
+def test_cli_graph_and_retest(tmp_path, stored_run, capsys):
+    store, run, result = stored_run
+    assert main(["graph", "--run-id", "stored-run", "--db", store.path]) == 0
+    out = capsys.readouterr().out
+    assert "coverage" in out and "asset" in out
+    assert main(["graph", "--run-id", "stored-run", "--db", store.path, "--dot"]) == 0
+    assert capsys.readouterr().out.startswith("digraph hex {")
+    assert main(["retest", "--run-id", "stored-run", "--db", store.path]) == 0
+    out = capsys.readouterr().out
+    assert "still_reproducible" in out and "web.admin_flag" in out
+
+
+def test_cli_run_with_a_scenario(capsys):
+    code = main(["run", "--scenario", "web-admin-flag"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "status   achieved" in out
+    assert "web.admin_flag" in out
+
+
+def test_cli_run_with_a_brief_uses_no_model(capsys):
+    code = main(
+        [
+            "run",
+            "--brief",
+            "Assess {web_url} and the node at {netd_host}:{netd_port}. "
+            "The cloud endpoint {cloud_endpoint} belongs to account {account}.",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "model_calls=0" in out
+    assert "local=" in out
 
 
 def test_cli_bench_writes_reports(tmp_path, capsys):

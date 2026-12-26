@@ -1,0 +1,14 @@
+<table class="plan">
+  <thead><tr><th>action</th><th>outcome</th><th>verdict</th><th>detail</th></tr></thead>
+  <tbody>
+  {% for item in retest %}
+    <tr>
+      <td class="mono small">{{ item.action_id }}</td>
+      <td><span class="pill {{ 'proven' if item.outcome == 'still_reproducible' else ('refuted' if item.outcome in ('fixed', 'still_refuted') else 'inconclusive') }}">{{ item.outcome }}</span></td>
+      <td class="small">{{ item.verdict or "—" }}</td>
+      <td class="small muted">{{ item.detail|truncate(90) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted small">{{ retest|length }} object(s) replayed under the policy that authorised the original run.</p>

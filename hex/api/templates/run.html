@@ -17,6 +17,19 @@
 
 <p class="reason">{{ result.reason }}</p>
 
+<section class="card">
+  <h2>Retest</h2>
+  <p class="muted small">
+    Replays every recorded interaction through the policy engine and asks the verifier again.
+    No model, no planning, no new scope: <em>still reproducible</em>, <em>fixed</em>,
+    <em>still refuted</em> or <em>cannot confirm</em>.
+  </p>
+  <button class="button ghost" hx-post="/runs/{{ run.run_id }}/retest" hx-target="#retest-pane" hx-swap="innerHTML">
+    Retest this run
+  </button>
+  <div id="retest-pane"></div>
+</section>
+
 <section class="grid-4">
   <div class="metric"><strong>{{ result.counts.proven }}</strong><small>proven facts</small></div>
   <div class="metric"><strong>{{ result.counts.refuted }}</strong><small>refuted claims</small></div>
@@ -124,6 +137,59 @@
   </div>
 </section>
 
+
+{% if graph %}
+<section class="card">
+  <h2>Lineage · assets &amp; exploration</h2>
+  <p class="muted small">
+    Two graphs, both derived by the program: <strong>assets</strong> come from the typed
+    arguments of proven facts, <strong>exploration</strong> records what each intent yielded and
+    which claim it proves. Anchors (dotted) tie a fact to the asset it touched.
+    <a href="/api/runs/{{ run.run_id }}/graph">json</a> ·
+    <a href="/runs/{{ run.run_id }}/graph.dot">graphviz</a>
+  </p>
+  <div class="grid-4">
+    <div class="metric"><strong>{{ graph.assets.counts.ip + graph.assets.counts.root_domain + graph.assets.counts.subdomain }}</strong><small>hosts</small></div>
+    <div class="metric"><strong>{{ graph.assets.counts.service }}</strong><small>services</small></div>
+    <div class="metric"><strong>{{ graph.assets.counts.endpoint + graph.assets.counts.app }}</strong><small>endpoints / apps</small></div>
+    <div class="metric"><strong>{{ graph.coverage_summary.tested }} / {{ graph.coverage_summary.assets }}</strong><small>assets tested</small></div>
+  </div>
+  <div class="split">
+    <div>
+      <h3>Exploration</h3>
+      <table class="kv">
+        {% for kind, count in graph.exploration.counts.items() %}
+        <tr><th>{{ kind }}</th><td>{{ count }}</td></tr>
+        {% endfor %}
+      </table>
+      <table class="plan">
+        <thead><tr><th>intent</th><th>status</th><th>assets touched</th></tr></thead>
+        <tbody>
+        {% for node in graph.exploration.nodes if node.kind == "intent" %}
+          <tr>
+            <td class="mono small">{{ node.label }}</td>
+            <td><span class="pill {{ node.status }}">{{ node.status }}</span></td>
+            <td class="mono tiny">{{ node.assets|map("replace", ":", "/")|join(", ") or "—" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3>Assets</h3>
+      <table class="kv">
+        {% for asset in graph.assets.assets %}
+        <tr>
+          <th class="mono tiny">{{ asset.kind }}</th>
+          <td class="mono small">{{ asset.value }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+
 <section class="grid-2">
   <div class="card">
     <h2>Steps</h2>
@@ -172,6 +238,22 @@
       {% endfor %}
     </table>
     <p class="muted small">limits: {{ result.budget.limits }}</p>
+  </div>
+  <div class="card">
+    <h2>LLM economy</h2>
+    {% if llm and llm.decisions %}
+    <table class="kv">
+      <tr><th>mode</th><td>{{ llm.mode }}</td></tr>
+      <tr><th>model calls</th><td>{{ llm.model_calls }}</td></tr>
+      <tr><th>local resolutions</th><td>{{ llm.local_resolutions }}</td></tr>
+      <tr><th>refused by budget</th><td>{{ llm.refused }}</td></tr>
+      <tr><th>model duty cycle</th><td>{{ llm.model_duty_cycle }}</td></tr>
+      <tr><th>estimated tokens</th><td>{{ llm.tokens }}</td></tr>
+    </table>
+    <p class="muted small">The model perceives and proposes only; planning, execution and verdicts are kernel decisions.</p>
+    {% else %}
+    <p class="muted small">This run never consulted the model port.</p>
+    {% endif %}
   </div>
   <div class="card">
     <h2>Policy in force</h2>

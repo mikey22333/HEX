@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS audit (
     run_id TEXT, seq INTEGER, hash TEXT, payload TEXT,
     PRIMARY KEY (run_id, seq)
 );
+CREATE TABLE IF NOT EXISTS retests (
+    run_id TEXT, evidence_id TEXT, checked_at TEXT, payload TEXT
+);
 CREATE TABLE IF NOT EXISTS bench (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     created_at TEXT, payload TEXT
@@ -207,6 +210,27 @@ class Store:
             "INSERT OR REPLACE INTO audit (run_id, seq, hash, payload) VALUES (?,?,?,?)",
             (run_id, entry.seq, entry.hash, json.dumps(entry.to_dict(), sort_keys=True)),
         )
+
+    def save_retests(self, run_id: str, outcomes: Iterable[Any]) -> None:
+        for outcome in outcomes:
+            payload = outcome.to_dict() if hasattr(outcome, "to_dict") else dict(outcome)
+            self._execute(
+                "INSERT INTO retests (run_id, evidence_id, checked_at, payload) VALUES (?,?,?,?)",
+                (
+                    run_id,
+                    payload.get("evidence_id", ""),
+                    payload.get("checked_at", ""),
+                    json.dumps(payload, sort_keys=True, default=str),
+                ),
+            )
+
+    def retests(self, run_id: str) -> list[dict]:
+        return [
+            json.loads(row["payload"])
+            for row in self._rows(
+                "SELECT payload FROM retests WHERE run_id=? ORDER BY rowid", (run_id,)
+            )
+        ]
 
     def save_bench(self, created_at: str, payload: Mapping[str, Any]) -> None:
         self._execute(

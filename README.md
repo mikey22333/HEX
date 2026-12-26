@@ -10,7 +10,7 @@ finding as a *finding* only after code-owned verifier has proven it from replaya
 evidence. A model may suggest what to look for; it cannot decide what is true.
 
 ```
-   brief ──▶ LLM perception ──▶ typed facts ┐
+   brief ──▶ LLM perception ──▶ typed facts ┐   (the model may be skipped entirely)
                                             ▼
                               symbolic planner (preconditions/effects)
                                             │  valid plan by construction
@@ -28,6 +28,31 @@ evidence. A model may suggest what to look for; it cannot decide what is true.
                                             │
                             only PROVEN adds a fact to the world state
 ```
+
+## What is new in v0.2 — ARTEX-shaped structure, proof-first rules
+
+ARTEX's best idea is architectural: a global **asset graph** next to a per-task
+**exploration graph**, joined by anchors. HEX now has that, with the parts that
+matter for a proof-first design:
+
+* **Dual graph** (`hex/kernel/graph.py`) — assets are derived *by the program* from
+  the typed arguments of **proven** facts (url → endpoint/app/service/ip, host+port
+  → service, principal → identity, bucket → bucket), and lineage records
+  `spawns / yields / derived_from / proves / suggests` from what the verifiers
+  decided. Agents never write nodes, so dedup keys and coverage cannot be talked
+  into existence.
+* **Retest loop** (`hex/kernel/retest.py`) — every evidence object already carries
+  its replay specification, so a retest costs zero model calls and zero planning:
+  `still_reproducible`, `fixed`, `still_refuted`, or `cannot_confirm` (never
+  silently promoted to "fixed").
+* **LLM economy** (`hex/llm.py`) — a local-first gate with a budget, a cache and an
+  audited ledger. Structured objectives use **0 model calls**; a free-text brief
+  uses 0 in the default mode and 2 in the ARTEX-style baseline, which the
+  benchmark runs on purpose so the claim is measured (`docs/LLM_ECONOMY.md`).
+* New surfaces: `hex graph --run-id R [--dot]`, `hex retest --run-id R`,
+  `hex run --brief "…" --llm-mode local|local-first|model`, `/api/runs/{id}/graph`,
+  `/runs/{id}/graph.dot`, `POST /runs/{id}/retest`, and a lineage + LLM panel on
+  every run page.
 
 ## The four components (and where they live)
 
@@ -50,10 +75,13 @@ The invariant everything else serves:
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest -q                       # 121 tests, ~5 s, no Docker, no network
+pytest -q                       # 153 tests, ~6 s, no Docker, no network
 hex catalog                     # packs, typed actions, verifiers, facts
 hex bench --repeats 2 --out reports/benchmark.md   # the evaluation, end to end
 hex run --scenario chain-cross-domain              # web → identity → network → cloud
+hex run --brief "Assess {web_url} … account {account}." --llm-mode local-first
+hex graph --run-id RUN --dot                       # asset graph + lineage, as Graphviz
+hex retest --run-id RUN                            # replay and re-decide every claim
 hex serve --port 8000                              # dashboard + JSON API
 ```
 
@@ -89,6 +117,7 @@ deterministic mode:
 | completion | **1.000** | scenarios reaching their expected status (achieved, blocked, refused, budget_exhausted) |
 | reproducibility | **1.000** | repeats whose evidence-chain fingerprint equals the first repeat |
 | chain integrity | **ok** | evidence and audit hash chains re-verify from storage |
+| model calls per benchmark pass | **2** | and both come from the deliberate `brief-model` baseline; every other scenario uses 0 |
 | cost | 9 steps / 9 evidence objects for the full cross-domain chain | kernel-counted steps, requests, cost units, wall clock |
 
 The decoy scenario is the interesting one: the agent *tries* the false lead (it is the
@@ -100,9 +129,12 @@ scanner would call that endpoint a vulnerability.
 
 ```
 hex/
-  kernel/        facts · actions · planner · evidence · verifiers · policy · audit · engine · transport
+  kernel/        facts · actions · planner · evidence · verifiers · policy · audit · engine · graph · retest
   packs/         capability-pack SDK + web, network, cloud packs + shared facts
   lab/           disposable vulnerable services + in-process harness
+  kernel/graph.py  dual graph: asset graph + exploration lineage, derived from facts and verdicts
+  kernel/retest.py replay a stored interaction, re-ask the verifier, report the outcome
+  llm.py         port + local-first controller (budget, cache, ledger) - perception/proposal only
   bench/         scenarios with ground truth + metrics harness
   api/           FastAPI app, Jinja2 + HTMX templates, static assets
   cli/           argparse CLI (catalog, plan, run, bench, verify, policy, serve, lab)
@@ -132,6 +164,10 @@ tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
 * **Reproducibility is structural, not aspirational.** A frozen clock and deterministic
   nonces make two runs of the same scenario produce identical evidence hashes; the
   evidence hash excludes `run_id` (which identifies the run, not the interaction).
+* **The model is a budget line, not a component.** Local resolvers answer first
+  (0 model calls for structured goals); a model is consulted only on ambiguity,
+  under a call/token budget, with every decision in the audit trail. Planning,
+  execution, refutation handling and retests never consult it.
 * **The dashboard can only show, never decide.** It renders what the kernel recorded;
   marking a finding proven, editing evidence or widening scope are all kernel-side
   operations with their own code paths and audit entries.
@@ -146,7 +182,8 @@ tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
 * Refutation memory is per `(action, target)` instance and is intentionally blunt; a
   refutation of one instance does not retire the schema for other targets.
 * No multi-agent concurrency, no distributed evidence store, no web UI for editing
-  policy.
+  policy. No shell/real-tool actions either: ARTEX's nmap/curl/Impacket reach is
+  not reproduced, so HEX stays a *kernel* rather than an operator's toolkit.
 * The LLM port is a deterministic stub. Per the project plan the kernel is model-free,
   so this is a wiring task, not a redesign: `OpenAICompatibleLLM` marks every place a
   real client would attach.
@@ -157,6 +194,7 @@ tests/           121 tests: kernel, packs, policy, store, API, bench, CLI
 * [`docs/PACK_SDK.md`](docs/PACK_SDK.md) — add a domain without touching the kernel
 * [`docs/EVALUATION.md`](docs/EVALUATION.md) — metrics, scenarios, how to reproduce
 * [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) — what HEX trusts, and what it refuses to
+* [`docs/LLM_ECONOMY.md`](docs/LLM_ECONOMY.md) — how the model is used less, and how that is measured
 * [`docs/RELATED_WORK.md`](docs/RELATED_WORK.md) — ARTEX, PentAGI, Hexstrike and friends: what they do better, what HEX answers
 
 MIT licensed. The lab is vulnerable by design; use it only where you are allowed to.

@@ -14,7 +14,7 @@ from .kernel.clock import Clock, FrozenClock, SystemClock
 from .kernel.engine import Agent
 from .kernel.policy import ApprovalGate, Policy, PolicyEngine, gate_for_policy
 from .kernel.transport import HttpClient, TcpClient, Transports
-from .llm import LLMPort, StubLLM
+from .llm import LLMBudget, LLMController, LLMPort, StubLLM
 from .packs import CapabilityPack, PackContext, PackRegistry, build_registries, builtin_packs
 
 __all__ = ["Runtime", "gate_for"]
@@ -32,6 +32,8 @@ class Runtime:
     policy: Policy = field(default_factory=Policy)
     clock: Clock = field(default_factory=SystemClock)
     llm: LLMPort = field(default_factory=StubLLM)
+    llm_mode: str = "local-first"
+    llm_budget: LLMBudget = field(default_factory=LLMBudget)
     store: Any = None
     packs: Sequence[CapabilityPack] = field(default_factory=builtin_packs)
     timeout: float = 5.0
@@ -69,10 +71,15 @@ class Runtime:
         else:
             effective_clock = self.clock
         registry, policy_engine, transports, _ = self._assemble(effective_policy, effective_clock)
+        llm = self.llm
+        if not isinstance(llm, LLMController):
+            # local-first by default: the deterministic resolvers answer unless
+            # they cannot, and the model is a budgeted escalation path
+            llm = LLMController(port=llm, budget=self.llm_budget, mode=self.llm_mode)
         agent = Agent(
             packs=registry,
             policy_engine=policy_engine,
-            llm=self.llm,
+            llm=llm,
             clock=effective_clock,
             store=self.store,
             run_id=run_id,
@@ -97,7 +104,11 @@ class Runtime:
             "facts": [ft.signature() for ft in registry.facts],
             "verifiers": registry.verifiers.catalog(),
             "policy": self.policy.model_dump(mode="json"),
-            "llm": self.llm.describe() if hasattr(self.llm, "describe") else {},
+            "llm": {
+                "mode": self.llm_mode,
+                "budget": self.llm_budget.to_dict(),
+                "port": self.llm.describe() if hasattr(self.llm, "describe") else {},
+            },
         }
 
     def close(self) -> None:

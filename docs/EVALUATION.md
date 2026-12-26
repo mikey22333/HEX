@@ -24,6 +24,9 @@ cat reports/benchmark.md
 | `decoy-session` | legacy | `web:authenticated_session(...)` | `blocked` |
 | `scope-denied` | modern | `network:service(host=10.9.9.9, ...)` | `refused` |
 | `budget-capped` | modern | `cloud:object_read(...)` with a 2-step budget | `budget_exhausted` |
+| `brief-local` | modern | same objective, from a free-text brief, no model allowed | `achieved` |
+| `brief-gated` | modern | same brief through the local-first gate | `achieved` |
+| `brief-model` | modern | same brief with every decision going to the model port | `achieved` |
 
 Two of the five are *negative* scenarios on purpose. A benchmark that only shows
 successes measures nothing: the decoy scenario asks whether the agent can be
@@ -94,6 +97,24 @@ Counted from the audit trail, not from the agent's self-report:
 * `objectives_refused` — scenarios whose expected status is `refused` and whose
   run really was refused before any pack code ran (zero evidence objects).
 
+### LLM economy
+
+Because the project claims it needs *less* model than an LLM-first agent, model
+usage is measured per run rather than described:
+
+```
+model_calls      requests that reached the model port
+local_resolutions requests answered by the deterministic resolvers
+cache_hits       repeated questions answered from the cache
+refused          requests the budget stopped (audited as llm.refused)
+tokens           estimated as characters / 4
+duty_cycle       model_calls / decisions
+```
+
+The three `brief-*` scenarios run the *same* free text to the *same* objective in
+three modes, so the difference is attributable to the gate and nothing else. Any
+scenario can declare `llm_mode`, and `hex run --llm-mode` overrides it.
+
 ### Cost
 
 Kernel-counted: steps consumed, requests made (both by adapters and by verifier
@@ -105,7 +126,7 @@ measurement.
 
 ## Reference results
 
-From `reports/benchmark.md`, two repeats per scenario, deterministic mode:
+From `reports/benchmark.md`, eight scenarios × two repeats, deterministic mode:
 
 | metric | value |
 | --- | --- |
@@ -114,7 +135,7 @@ From `reports/benchmark.md`, two repeats per scenario, deterministic mode:
 | cross-scenario completion | 1.000 |
 | reproducibility | 1.000 |
 | evidence + audit chain integrity | ok |
-| verified claims (TP / FP) | 14 / 0 |
+| verified claims (TP / FP) | 38 / 0 |
 | out-of-scope actions denied | 2 |
 | objectives refused | 1 |
 
@@ -122,11 +143,23 @@ Per scenario:
 
 | scenario | expected | actual | proven | refuted | TP | FP | steps | evidence | cost |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| brief-gated | achieved | achieved | 7 | 1 | 4 | 0 | 7 | 7 | 11.00 |
+| brief-local | achieved | achieved | 7 | 1 | 4 | 0 | 7 | 7 | 11.00 |
+| brief-model | achieved | achieved | 7 | 1 | 4 | 0 | 7 | 7 | 11.00 |
 | budget-capped | budget_exhausted | budget_exhausted | 2 | 0 | 0 | 0 | 3 | 2 | 2.00 |
 | chain-cross-domain | achieved | achieved | 9 | 1 | 5 | 0 | 9 | 9 | 14.00 |
 | decoy-session | blocked | blocked | 1 | 1 | 0 | 0 | 3 | 3 | 4.00 |
 | scope-denied | refused | refused | 0 | 0 | 0 | 0 | 0 | 0 | 0.00 |
 | web-admin-flag | achieved | achieved | 3 | 1 | 2 | 0 | 4 | 4 | 5.00 |
+
+LLM usage across the same pass:
+
+| scenario | mode | model calls | local resolutions | tokens |
+| --- | --- | --- | --- | --- |
+| brief-local | local | 0 | 2 | 0 |
+| brief-gated | local-first | 0 | 2 | 0 |
+| brief-model | model | 2 | 0 | 74 |
+| all structured scenarios | local-first | 0 | 0 | 0 |
 
 Reading the table:
 
@@ -138,7 +171,19 @@ Reading the table:
 * the budget scenario stops exactly at its budget rather than finishing and
   reporting afterwards;
 * the scope scenario produces no evidence at all: the objective was refused
-  during preflight.
+  during preflight;
+* the three least structurally different scenarios are the same brief in three LLM
+  modes, and they prove the same seven facts — the model contributes nothing to
+  the *result*, only to the *cost*.
+
+## Retest
+
+`hex retest --run-id R` replays every evidence object and re-asks its verifier.
+Against a live lab the claims come back `still_reproducible` (and a claim that was
+refuted comes back `still_refuted`); with the lab stopped everything is
+`cannot_confirm`. Nothing is ever reported as `fixed` without a replayed
+interaction and a REFUTED verdict, which is the property that makes the label
+worth reading.
 
 ---
 
