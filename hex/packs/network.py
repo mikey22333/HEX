@@ -164,6 +164,10 @@ class NetworkAdapter:
             str(spec.get("payload", "")),
             read_until=read_until.encode() if isinstance(read_until, str) else read_until,
             min_occurrences=int(spec.get("min_occurrences", 1)),
+            # an impatient capture (a banner grab) must replay impatiently too,
+            # or the replay pays the full socket timeout and the run looks slow
+            # for reasons that have nothing to do with the finding
+            read_timeout=spec.get("read_timeout"),
         )
         return {"request": request, "response": response}
 
@@ -177,6 +181,7 @@ class NetworkAdapter:
         *,
         read_until: bytes | None = None,
         min_occurrences: int = 1,
+        read_timeout: float | None = None,
     ):
         result = self.tcp.exchange(
             host,
@@ -184,6 +189,7 @@ class NetworkAdapter:
             payload.encode(),
             read_until=read_until,
             min_occurrences=min_occurrences,
+            read_timeout=read_timeout,
             agent_action=f"{PACK_ID}.exchange",
         )
         request = {"kind": "tcp", "host": host, "port": int(port), "payload": payload}
@@ -239,6 +245,9 @@ class NetworkAdapter:
             read_until=b"END\n",
         )
 
+    #: how long a passive banner grab waits for a silent service
+    BANNER_QUIET_SECONDS = 1.0
+
     def _banner(self, bindings: Mapping[str, str]) -> ActionResult:
         """Passive banner grab: send nothing, keep whatever arrives.
 
@@ -251,6 +260,7 @@ class NetworkAdapter:
             int(bindings["port"]),
             b"",
             agent_action=f"{PACK_ID}.banner",
+            read_timeout=self.BANNER_QUIET_SECONDS,
         )
         text = raw.text.strip()
         first_line = text.splitlines()[0][:200] if text else ""
@@ -273,6 +283,7 @@ class NetworkAdapter:
                 "payload": "",
                 "read_until": None,
                 "min_occurrences": 1,
+                "read_timeout": self.BANNER_QUIET_SECONDS,
             },
             outputs={"text": first_line},
             detail=f"{len(text)} byte(s) of greeting",

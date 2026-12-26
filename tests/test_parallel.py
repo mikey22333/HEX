@@ -328,6 +328,31 @@ def test_agent_is_reusable_after_a_parallel_run(wide_lab):
     assert isinstance(agent, Agent)
 
 
+def test_retest_does_not_relabel_a_refutation_as_a_fix(wide_lab):
+    """A refuted claim that is still refuted is `still_refuted`, never `fixed`."""
+    from hex.kernel.retest import retest_run, verdicts_from_run
+
+    lab, policy = wide_lab
+    runtime = Runtime(policy=policy)
+    agent = runtime.agent(policy=policy, run_id="run_retest_labels")
+    result = agent.explore(lab.targets.facts(agent.registry), workers=4)
+    refuted = [f for f in result.findings if f.verdict == "refuted"]
+    assert refuted, "the modern lab should produce at least one refuted claim"
+
+    outcomes = retest_run(
+        result.evidence, agent=agent, verdicts=verdicts_from_run(result)
+    )
+    by_evidence = {o.evidence_id: o for o in outcomes}
+    for finding in refuted:
+        outcome = by_evidence.get(finding.evidence_id)
+        if outcome is None:  # pragma: no cover - defensive
+            continue
+        assert outcome.outcome in {"still_refuted", "cannot_confirm"}, (
+            finding.fact,
+            outcome.outcome,
+        )
+
+
 def test_worker_counts_are_reported_in_counts(parallel):
     payload = parallel.to_dict()
     assert payload["workers"]["workers"] == 8

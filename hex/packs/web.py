@@ -517,6 +517,12 @@ class WebAdapter:
         request, response, resp = self._exchange("GET", url, action="cookies")
         raw = [v for k, v in resp.headers.multi_items() if k.lower() == "set-cookie"]
         name, missing = worst_cookie(raw)
+        if not raw:
+            raise ExecutionError("the response set no cookie, so there is nothing to audit")
+        if not missing:
+            raise ExecutionError(
+                f"cookie {name!r} carries Secure, HttpOnly and SameSite; not a finding"
+            )
         return self._result(
             request,
             response,

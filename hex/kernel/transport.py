@@ -252,6 +252,7 @@ class TcpClient:
         read_until: bytes | None = None,
         min_occurrences: int = 1,
         max_bytes: int = 65536,
+        read_timeout: float | None = None,
     ) -> TcpResult:
         data = payload.encode() if isinstance(payload, str) else payload
         if self.policy is not None:
@@ -267,8 +268,11 @@ class TcpClient:
         chunks: list[bytes] = []
         total = 0
         try:
+            # A passive banner grab must not wait the full connection timeout for
+            # a silent service: it is told how long "quiet" means, and stops.
+            quiet_after = self.timeout if read_timeout is None else min(self.timeout, read_timeout)
             with socket.create_connection((host, int(port)), timeout=self.timeout) as sock:
-                sock.settimeout(self.timeout)
+                sock.settimeout(quiet_after)
                 sock.sendall(data)
                 while total < max_bytes:
                     try:

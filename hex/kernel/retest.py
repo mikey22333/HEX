@@ -31,7 +31,7 @@ from typing import Any, Iterable
 from .errors import HexError
 from .verifiers import ReplayContext, Verdict
 
-__all__ = ["RetestOutcome", "retest_evidence", "retest_run"]
+__all__ = ["RetestOutcome", "retest_evidence", "retest_run", "verdicts_from_run"]
 
 
 @dataclass(slots=True)
@@ -174,6 +174,24 @@ def retest_evidence(
         replayed=bool(matched),
         checked_at=checked_at,
     )
+
+
+def verdicts_from_run(result: Any) -> dict[str, str]:
+    """Map each evidence object to the verdict the original run recorded for it.
+
+    Without this the retester cannot tell "this was a finding and it is gone"
+    (``fixed``) from "this never was a finding and still is not"
+    (``still_refuted``) - and would relabel every refutation as a fix, which is
+    the single most flattering lie a retest can tell.
+    """
+    verdicts: dict[str, str] = {}
+    for step in getattr(result, "steps", ()):
+        if step.evidence_id and step.verdict:
+            verdicts[step.evidence_id] = step.verdict
+    for finding in getattr(result, "findings", ()):
+        if finding.evidence_id and finding.verdict:
+            verdicts[finding.evidence_id] = finding.verdict
+    return verdicts
 
 
 def retest_run(

@@ -27,7 +27,7 @@ from ..bench.scenarios import SCENARIOS, get_scenario, scenario_ids
 from ..kernel.engine import Objective, RunResult
 from ..kernel.graph import render_dot
 from ..kernel.policy import Policy, policy_for_targets
-from ..kernel.retest import retest_run
+from ..kernel.retest import retest_run, verdicts_from_run
 from ..lab.harness import Lab
 from ..report import pentest_report
 from ..runtime import Runtime
@@ -460,7 +460,7 @@ def cmd_pentest(args: argparse.Namespace) -> int:
     retests: list[dict] = []
     if args.retest and store is not None:
         evidence = store.evidence(result.run_id)
-        outcomes = retest_run(evidence, agent=agent)
+        outcomes = retest_run(evidence, agent=agent, verdicts=verdicts_from_run(result))
         store.save_retests(result.run_id, outcomes)
         retests = [o.to_dict() for o in outcomes]
 
